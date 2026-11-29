@@ -10,15 +10,17 @@ describe("Private AI prompt templates", function () {
         llm = await startFakeLmStudio((body) => ({ text: `You said: ${(lastUserText(body).split("User question: ").pop() ?? "").trim()}` }));
         await browser.executeObsidian(async ({ app }, url) => {
             const plugin = (app as any).plugins.plugins["private-ai"];
-            Object.assign(plugin.settings, {
-                apiEndpoint: url,
-                model: "mock-model",
-                promptTemplates: [
-                    { name: "greet", prompt: "Say hello to my vault." },
-                    { name: "todo", prompt: "List every open task in my notes." },
-                ],
-            });
+            Object.assign(plugin.settings, { apiEndpoint: url, model: "mock-model", promptTemplatesFolder: "Prompts" });
             await plugin.saveSettings();
+            // Templates are notes in the Prompts folder: the file name is the name, the body the prompt.
+            if (!app.vault.getAbstractFileByPath("Prompts")) await app.vault.createFolder("Prompts");
+            for (const [name, text] of [["greet", "Say hello to my vault."], ["todo", "---\ndescription: Open tasks\n---\nList every open task in my notes.\n"]]) {
+                const path = `Prompts/${name}.md`;
+                const existing = app.vault.getFileByPath(path);
+                if (existing) await app.vault.modify(existing, text);
+                else await app.vault.create(path, text);
+            }
+            await plugin.promptTemplates.load();
         }, llm.url);
         await browser.executeObsidianCommand("private-ai:open-local-llm-chat");
         await browser.$(`${view} textarea.local-llm-input`).waitForExist({ timeout: 10000 });
@@ -91,9 +93,11 @@ describe("Private AI prompt templates", function () {
         await browser.keys("Escape");
         await modal.waitForExist({ reverse: true, timeout: 5000 });
 
-        const saved = await browser.executeObsidian(({ app }) =>
-            (app as any).plugins.plugins["private-ai"].settings.promptTemplates.map((t: { name: string }) => t.name));
-        expect(saved).toEqual(["greet", "todo", "weekly-review"]);
+        // It is a note in the Prompts folder now.
+        await browser.waitUntil(async () => browser.executeObsidian(async ({ app }) => {
+            const file = app.vault.getFileByPath("Prompts/weekly-review.md");
+            return !!file && (await app.vault.read(file)).trim() === "Summarize what I wrote this week.";
+        }), { timeout: 5000, timeoutMsg: "the template note was never written" });
 
         const input = browser.$(`${view} textarea.local-llm-input`);
         await input.clearValue();
@@ -104,5 +108,52 @@ describe("Private AI prompt templates", function () {
         await browser.keys("Enter");
         expect(await input.getValue()).toBe("Summarize what I wrote this week.");
         await input.clearValue();
+    });
+
+    it("follows edits made to a template note in Obsidian", async function () {
+        await browser.executeObsidian(async ({ app }) => {
+            await app.vault.modify(app.vault.getFileByPath("Prompts/greet.md")!, "Say hi to every note.\n");
+        });
+        const input = browser.$(`${view} textarea.local-llm-input`);
+        await input.clearValue();
+        await input.click();
+        await browser.pause(400);
+        await browser.keys(["/", "g", "r"]);
+        await browser.waitUntil(async () => (await menuNames()).length === 1, { timeout: 5000 });
+        await browser.keys("Enter");
+        expect(await input.getValue()).toBe("Say hi to every note.");
+        await input.clearValue();
+    });
+
+    it("moves templates saved in settings by earlier builds into notes", async function () {
+        const result = await browser.executeObsidian(async ({ app }) => {
+            const plugin = (app as any).plugins.plugins["private-ai"];
+            await plugin.saveData({ ...plugin.settings, promptTemplates: [{ name: "old one", prompt: "From settings." }, { name: "greet", prompt: "Duplicate, skipped." }] });
+            await plugin.loadSettings();
+            await plugin.migrateLegacyTemplates();
+            const file = app.vault.getFileByPath("Prompts/old-one.md");
+            const data = await plugin.loadData();
+            return {
+                note: file ? (await app.vault.read(file)).trim() : null,
+                greet: (await app.vault.read(app.vault.getFileByPath("Prompts/greet.md")!)).trim(),
+                leftInSettings: "promptTemplates" in data,
+            };
+        });
+        expect(result).toEqual({ note: "From settings.", greet: "Say hi to every note.", leftInSettings: false });
+    });
+
+    it("keeps the templates folder out of the agent's search", async function () {
+        const visible = await browser.executeObsidian(({ app }) => {
+            const runtime = (app as any).plugins.plugins["private-ai"].agentRuntime;
+            return [runtime.search.isVisible?.("Prompts/greet.md"), runtime.search.isVisible?.("Home/Garden Planting Calendar.md")];
+        });
+        expect(visible).toEqual([false, true]);
+    });
+
+    after(async function () {
+        await browser.executeObsidian(async ({ app }) => {
+            const folder = app.vault.getAbstractFileByPath("Prompts");
+            if (folder) await app.vault.delete(folder, true);
+        });
     });
 });

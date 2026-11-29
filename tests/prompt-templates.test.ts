@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { cleanTemplates, matchTemplates, previewPrompt, slashQuery } from '../src/views/promptTemplates';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  cleanTemplates, isTemplatePath, matchTemplates, parseTemplateNote, previewPrompt, slashQuery, templateName,
+  templatesFolder, writeTemplateBody, type PromptTemplate,
+} from '../src/views/promptTemplates';
+import type { TemplateStore } from '../src/services/PromptTemplateStore';
 import { PromptTemplatePicker } from '../src/views/PromptTemplatePicker';
 
 const TEMPLATES = [
@@ -112,12 +116,67 @@ describe('PromptTemplatePicker', () => {
   });
 });
 
+describe('template notes', () => {
+  it('reads the name from the file and the prompt from the body, keeping a frontmatter description', () => {
+    expect(parseTemplateNote('summarize', 'Summarize this note.\n', 'Prompts/summarize.md'))
+      .toEqual({ name: 'summarize', prompt: 'Summarize this note.', path: 'Prompts/summarize.md' });
+    expect(parseTemplateNote('tasks', '---\ndescription: "Open tasks by folder"\ntags: [ai]\n---\n\nList every open task.\n'))
+      .toEqual({ name: 'tasks', prompt: 'List every open task.', description: 'Open tasks by folder', path: undefined });
+  });
+
+  it('rewrites only the body, keeping frontmatter', () => {
+    expect(writeTemplateBody('', 'Hello')).toBe('Hello\n');
+    expect(writeTemplateBody('---\ndescription: x\n---\nold text\n', 'new text'))
+      .toBe('---\ndescription: x\n---\n\nnew text\n');
+  });
+
+  it('cleans names and folders, and knows which paths are templates', () => {
+    expect(templateName('open tasks: weekly?')).toBe('open-tasks-weekly');
+    expect(templateName('a/b\\c')).toBe('abc');
+    expect(templatesFolder('')).toBe('Prompts');
+    expect(templatesFolder(' /AI//Prompts/ ')).toBe('AI/Prompts');
+    expect(isTemplatePath('Prompts/summarize.md', 'Prompts')).toBe(true);
+    expect(isTemplatePath('Prompts/sub/x.md', 'Prompts')).toBe(true);
+    expect(isTemplatePath('Prompts/image.png', 'Prompts')).toBe(false);
+    expect(isTemplatePath('PromptsOld/x.md', 'Prompts')).toBe(false);
+  });
+});
+
+/** An in-memory stand-in for the vault folder of template notes. */
+class FakeStore implements TemplateStore {
+  list: PromptTemplate[];
+  location = 'Prompts/';
+  notes = new Map<string, string>();
+  listeners = new Set<() => void>();
+  constructor(templates: { name: string; prompt: string }[]) {
+    this.list = templates.map((t) => ({ ...t, path: `Prompts/${t.name}.md` }));
+    for (const t of this.list) this.notes.set(t.path!, t.prompt);
+  }
+  async save(t: PromptTemplate): Promise<string | null> {
+    if (!this.list.includes(t)) this.list.push(t);
+    const target = `Prompts/${t.name}.md`;
+    if (t.path !== target && this.notes.has(target)) return `A note called ${t.name}.md is already in Prompts.`;
+    if (t.path) this.notes.delete(t.path);
+    t.path = target;
+    this.notes.set(target, t.prompt);
+    return null;
+  }
+  async remove(t: PromptTemplate): Promise<void> {
+    this.list.splice(this.list.indexOf(t), 1);
+    if (t.path) this.notes.delete(t.path);
+  }
+  onChange(l: () => void) { this.listeners.add(l); return () => this.listeners.delete(l); }
+}
+
 describe('PromptTemplatesModal', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
   async function setup(templates: { name: string; prompt: string }[]) {
     const { PromptTemplatesModal } = await import('../src/views/PromptTemplatesModal');
-    let saves = 0;
+    const store = new FakeStore(templates);
     let closed = 0;
-    const modal = new PromptTemplatesModal({} as any, templates, async () => { saves++; }, () => { closed++; });
+    const modal = new PromptTemplatesModal({} as any, store, () => { closed++; });
     modal.open();
     const el = modal.modalEl;
     const names = () => [...el.querySelectorAll('.local-llm-templates-item-name')].map((e) => e.textContent);
@@ -126,50 +185,64 @@ describe('PromptTemplatesModal', () => {
       input.value = value;
       input.dispatchEvent(new Event('input'));
     };
-    return { modal, el, names, type, saves: () => saves, closed: () => closed };
+    const settle = async () => { await vi.advanceTimersByTimeAsync(500); };
+    return { modal, el, names, type, store, settle, closed: () => closed };
   }
 
-  it('lists templates and edits the selected one in place', async () => {
-    const templates = [
+  it('lists the notes and writes edits to them shortly after typing', async () => {
+    const { el, names, type, store, settle } = await setup([
       { name: 'summarize', prompt: 'Summarize this.' },
       { name: 'todo', prompt: 'List tasks.' },
-    ];
-    const { el, names, type, saves } = await setup(templates);
+    ]);
     expect(names()).toEqual(['/summarize', '/todo']);
-    expect((el.querySelector('.local-llm-templates-name') as HTMLInputElement).value).toBe('summarize');
+    expect(el.querySelector('.local-llm-templates-folder')?.textContent).toBe('Prompts/');
 
     (el.querySelectorAll('.local-llm-templates-item')[1] as HTMLElement).click();
     expect((el.querySelector('.local-llm-templates-prompt') as HTMLTextAreaElement).value).toBe('List tasks.');
     type('.local-llm-templates-name', 'open tasks');
     type('.local-llm-templates-prompt', 'List every open task.');
-    expect(templates[1]).toEqual({ name: 'open-tasks', prompt: 'List every open task.' });
+    expect(store.notes.get('Prompts/todo.md')).toBe('List tasks.');
+    await settle();
+    expect(store.notes.has('Prompts/todo.md')).toBe(false);
+    expect(store.notes.get('Prompts/open-tasks.md')).toBe('List every open task.');
     expect(names()).toEqual(['/summarize', '/open-tasks']);
-    expect(saves()).toBe(2);
   });
 
-  it('adds, warns on a duplicate name, and deletes', async () => {
-    const templates = [{ name: 'todo', prompt: 'List tasks.' }];
-    const { el, names, type } = await setup(templates);
+  it('creates a note once a new template has a name, and refuses a name already taken', async () => {
+    const { el, names, type, store, settle } = await setup([{ name: 'todo', prompt: 'List tasks.' }]);
     (el.querySelector('.local-llm-templates-add') as HTMLButtonElement).click();
-    await Promise.resolve();
     expect(names()).toEqual(['/todo', 'Untitled']);
+    expect(el.querySelector('.local-llm-templates-warning')?.textContent).toBe('Give it a name to save it.');
+
     type('.local-llm-templates-name', 'todo');
     expect(el.querySelector('.local-llm-templates-warning')?.textContent).toContain('/todo');
+    await settle();
+    expect(el.querySelector('.local-llm-templates-warning')?.textContent).toContain('already in Prompts');
+    expect(store.notes.size).toBe(1);
 
-    (el.querySelector('.local-llm-templates-delete') as HTMLButtonElement).click();
-    await Promise.resolve();
-    expect(templates).toEqual([{ name: 'todo', prompt: 'List tasks.' }]);
-    expect(names()).toEqual(['/todo']);
+    type('.local-llm-templates-name', 'weekly');
+    type('.local-llm-templates-prompt', 'Review my week.');
+    await settle();
+    expect(store.notes.get('Prompts/weekly.md')).toBe('Review my week.');
+    expect(names()).toEqual(['/todo', '/weekly']);
   });
 
-  it('drops a template left empty when the window closes', async () => {
-    const templates = [{ name: 'todo', prompt: 'List tasks.' }];
-    const { modal, el, closed } = await setup(templates);
+  it('deletes the selected template and its note', async () => {
+    const { el, names, store } = await setup([{ name: 'a', prompt: 'A' }, { name: 'b', prompt: 'B' }]);
+    (el.querySelector('.local-llm-templates-delete') as HTMLButtonElement).click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(names()).toEqual(['/b']);
+    expect([...store.notes.keys()]).toEqual(['Prompts/b.md']);
+  });
+
+  it('writes pending changes and drops an unnamed template when the window closes', async () => {
+    const { modal, el, type, store, closed } = await setup([{ name: 'todo', prompt: 'List tasks.' }]);
+    type('.local-llm-templates-prompt', 'List open tasks.');
     (el.querySelector('.local-llm-templates-add') as HTMLButtonElement).click();
-    await Promise.resolve();
-    expect(templates.length).toBe(2);
     modal.close();
-    expect(templates).toEqual([{ name: 'todo', prompt: 'List tasks.' }]);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(store.notes.get('Prompts/todo.md')).toBe('List open tasks.');
+    expect(store.list.map((t) => t.name)).toEqual(['todo']);
     expect(closed()).toBe(1);
   });
 

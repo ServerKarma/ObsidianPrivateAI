@@ -194,7 +194,7 @@ export class ChatView extends ItemView {
 		});
 
 		// The "/" template menu goes first so Enter picks a template instead of sending.
-		this.templatePicker = new PromptTemplatePicker(this.inputElement, this.inputContainer, () => this.plugin.settings.promptTemplates,
+		this.templatePicker = new PromptTemplatePicker(this.inputElement, this.inputContainer, () => this.plugin.promptTemplates?.list,
 			() => this.plugin.openPromptTemplates(() => this.inputElement.focus()));
 
 		// Grow the box with what is typed or pasted, up to the CSS max-height (issue #80)

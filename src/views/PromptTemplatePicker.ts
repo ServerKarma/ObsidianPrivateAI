@@ -114,7 +114,7 @@ export class PromptTemplatePicker {
 				attr: { role: 'option', 'aria-selected': String(index === this.selected) },
 			});
 			item.createEl('div', { cls: 'local-llm-template-name', text: `/${template.name}` });
-			item.createEl('div', { cls: 'local-llm-template-preview', text: previewPrompt(template.prompt) });
+			item.createEl('div', { cls: 'local-llm-template-preview', text: template.description || previewPrompt(template.prompt) });
 			// mousedown, not click: it fires before the box loses focus.
 			item.addEventListener('mousedown', (e) => {
 				e.preventDefault();

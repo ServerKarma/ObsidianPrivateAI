@@ -1,9 +1,55 @@
-/** A saved prompt the user can drop into the chat box by typing "/" (settings: promptTemplates). */
+/**
+ * A saved prompt the user can drop into the chat box by typing "/". Each one is a Markdown
+ * note in the templates folder of the vault (settings: promptTemplatesFolder): the file name
+ * is the name, the body is the prompt, and optional frontmatter can hold a description.
+ */
 export interface PromptTemplate {
 	/** Short name shown in the "/" menu and typed after the slash, e.g. "summarize". */
 	name: string;
 	/** The text that replaces what was typed. */
 	prompt: string;
+	/** Optional one-liner from the note's frontmatter, shown in the menu instead of the prompt. */
+	description?: string;
+	/** The note's vault path, once it has been saved. */
+	path?: string;
+}
+
+export const DEFAULT_TEMPLATES_FOLDER = 'Prompts';
+
+const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
+
+/** Splits a note into its frontmatter block (with the --- lines, or "") and its body. */
+export function splitFrontmatter(content: string): { frontmatter: string; body: string } {
+	const m = FRONTMATTER.exec(content);
+	if (!m) return { frontmatter: '', body: content };
+	return { frontmatter: m[0], body: content.slice(m[0].length) };
+}
+
+/** A template from a note: the file's base name and its body, plus a description from frontmatter. */
+export function parseTemplateNote(basename: string, content: string, path?: string): PromptTemplate {
+	const { frontmatter, body } = splitFrontmatter(content);
+	const template: PromptTemplate = { name: basename, prompt: body.replace(/^(\r?\n)+/, '').replace(/\s+$/, ''), path };
+	const desc = /^description:[ \t]*(.*)$/m.exec(frontmatter)?.[1]?.trim().replace(/^(["'])(.*)\1$/, '$2');
+	if (desc) template.description = desc;
+	return template;
+}
+
+/** A note's content with its body replaced by the prompt, keeping any frontmatter. */
+export function writeTemplateBody(existing: string, prompt: string): string {
+	const { frontmatter } = splitFrontmatter(existing);
+	const body = prompt.endsWith('\n') ? prompt : prompt + '\n';
+	return frontmatter ? `${frontmatter}\n${body}` : body;
+}
+
+/** The templates folder as a clean vault path; empty falls back to the default. */
+export function templatesFolder(setting: string | undefined): string {
+	const clean = (setting ?? '').trim().replace(/\\/g, '/').replace(/\/{2,}/g, '/').replace(/^\/+|\/+$/g, '');
+	return clean || DEFAULT_TEMPLATES_FOLDER;
+}
+
+/** Whether a vault path is a template note: a .md file anywhere under the folder. */
+export function isTemplatePath(path: string, folder: string): boolean {
+	return path.toLowerCase().startsWith(folder.toLowerCase() + '/') && path.toLowerCase().endsWith('.md');
 }
 
 /**
@@ -16,16 +62,19 @@ export function slashQuery(input: string): string | null {
 	return m ? m[1] : null;
 }
 
-/** A template name as typed after "/": no spaces, so runs of whitespace become "-". */
+/**
+ * A template name as typed after "/" and used as the note's file name: no spaces (runs of
+ * whitespace become "-") and none of the characters file names can't hold.
+ */
 export function templateName(value: string): string {
-	return value.replace(/^\s+/, '').replace(/\s+/g, '-');
+	return value.replace(/[\\/:*?"<>|#^[\]]/g, '').replace(/^\s+/, '').replace(/\s+/g, '-').replace(/^\.+/, '');
 }
 
 /** Templates with a usable name and prompt, trimmed. */
 export function cleanTemplates(templates: readonly PromptTemplate[] | undefined): PromptTemplate[] {
 	return (templates ?? [])
 		.filter((t) => t && typeof t.name === 'string' && typeof t.prompt === 'string')
-		.map((t) => ({ name: t.name.trim(), prompt: t.prompt }))
+		.map((t) => ({ ...t, name: t.name.trim() }))
 		.filter((t) => t.name.length > 0 && t.prompt.trim().length > 0);
 }
 
