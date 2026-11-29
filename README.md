@@ -1,44 +1,65 @@
-# Private AI Chat for Obsidian
+# Private AI for Obsidian
 
 [![Latest release](https://img.shields.io/github/v/release/ServerKarma/ObsidianPrivateAI?label=release)](https://github.com/ServerKarma/ObsidianPrivateAI/releases/latest)
 [![Build](https://github.com/ServerKarma/ObsidianPrivateAI/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/ServerKarma/ObsidianPrivateAI/actions/workflows/build.yml)
 [![Tests](https://github.com/ServerKarma/ObsidianPrivateAI/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/ServerKarma/ObsidianPrivateAI/actions/workflows/test.yml)
 
-![Private AI answering a question from the notes, then asking before it creates a new note](img/readme/demo.gif)
+![Private AI in Obsidian: asking a journal for help with a hard conversation, then asking what Mom wants for Christmas. The AI runs on your laptop and your notes never leave it.](img/readme/private-ai.gif)
 
-Your most sensitive notes, your private thoughts — other AI plugins send them to someone's servers. Private AI doesn't.
+**Chat with your Obsidian notes using an AI that runs on your own computer. Your notes never leave it.**
 
-* ✅ Your notes stay on your device
-* ✅ Use local LLMs like gpt-oss, Qwen3, Gemma4, DeepSeek, Mistral and many more, locally on your own hardware
-* ✅ No data is transmitted to external services
-* ✅ No analytics or tracking
+Your journal, your health notes, your finances, the things you only ever wrote down for yourself: those are the notes an AI could help with most, and the ones you'd least want to send to someone else's servers. Private AI lets you ask about them anyway, because the model runs locally in [LM Studio](https://lmstudio.ai/) and nothing is sent to the cloud.
 
-Compatible With: [LM Studio](https://lmstudio.ai/)
+* ✅ **Local AI.** The model runs on your hardware. No cloud service, no account, no subscription.
+* ✅ **Your notes stay on your device.** The plugin talks to one place only: the local AI server you set up.
+* ✅ **No analytics, no tracking, no telemetry.**
+* ✅ **Works offline.** Once a model is downloaded you don't need an internet connection.
+* ✅ **Free and open source.** You can read exactly what it does.
 
-## Getting Started + Setup
+## What you can do with it
 
-* Goto Community Plugins
-* Search `Private AI` and click Install
-* Click Enable
+Ask in plain language. The AI looks through your notes itself, answers, and shows you which notes it read.
 
-Enjoy!
+- **Talk things through.** "I argued with Sam. Read my journal and help me plan what to say."
+- **Get a second view.** "My partner was short with me yesterday. Help me think of other reasons they may have reacted that way."
+- **Find what you once wrote down.** "What does Mom want for Christmas?" "When did I replace the water heater?" "When did I first meet Jacob?"
+- **Pull your thinking together.** "What did I write about machine learning?" "What did we decide in my meeting notes?"
+- **Have it do the filing.** "Make a note in Projects called Garden with a checklist for spring planting." "Move my 2023 trip notes into Archive/Travel." It asks before it changes anything.
 
-## Features
+## Privacy, in detail
 
-- **Easy Setup**: Easy setup and model swapping with LM Studio
-- **Cross Platform**: Supports for most modern Mac and Windows machines
-- **Agent that works your vault**: The AI searches and reads notes itself, then cites the notes it used. When you ask, it can also create, edit, move or delete notes, but every change opens a dialog showing exactly what will change, and nothing happens unless you click Allow. It runs on the open-source [Pi](https://github.com/badlogic/pi-mono) agent harness.
-- **No embeddings, no index database**: Notes are found with BM25 ranked search plus grep over the files on disk, so there's no embedding model to load and nothing to rebuild. Text in images can be read once by a vision model and searched too.
-- **Built-in MCP server**: The vault tools live in an MCP server inside the plugin, used only by the chat. It runs in-process with no network port, so no other app can reach your vault through it.
-- **Chat history**: Chats are saved in the plugin's folder (not in your notes) and can be reopened from the History button to pick up where you left off. Turn it off in settings
-- **Open Tab Context**: Focus your conversation on specific notes for focused insights
-- **Performance Tuning**: Customize models, search parameters, token limits, and more to tune performance for your hardware
+Privacy is the point of this plugin, so here is exactly what it does and doesn't do.
 
-**Review request:** after you've had a few answers from the chat (five answered questions and at least an hour with the plugin), Private AI shows a pop-up asking you to leave a review. Choosing "Maybe later" or closing it brings it back after at least three days and three more answers. Leaving a review, starring the repository, or choosing "I already left a review" stops it for good. The pop-up is built into the plugin, loads nothing over the network, and only opens the review page or GitHub in your browser if you click those buttons.
+- **One connection, and you choose it.** The plugin only connects to the address in its **API endpoint** setting. By default that is LM Studio on the same computer (`http://localhost:1234`). It doesn't call any other service.
+- **No cloud AI.** There is no built-in OpenAI, Anthropic, Google or other hosted model, and no API key to one.
+- **Nothing is collected.** No analytics, usage statistics, crash reports or tracking of any kind.
+- **No way in from outside.** The tools the AI uses to search and read your vault live inside the plugin and are used only by the chat. They open no network port, so no other app can reach your notes through them.
+- **Keep the AI out of what you choose.** List folders and file patterns under **Files the AI can't see** and the AI can't search or read them.
+- **Read-only until you say otherwise.** The AI can only search and read. Creating, editing, moving and deleting notes is off until you turn it on, and even then every single change shows you what will happen and waits for you to click Allow. Deleted notes go to the trash.
+- **Chats stay local too.** Saved chats are kept in the plugin's folder on your device, not in your notes. You can delete them or turn saving off.
+- **No index of your notes anywhere else.** Search runs over the files on disk. There is no embeddings database and nothing is uploaded to build one.
 
-![Easy and powerful configuration](img/config.png)
+Two things are in your hands:
 
-## Screenshots
+- If you change the API endpoint to a server on another machine, your questions and the notes the AI reads go to that machine. Keep it on `localhost` to keep everything on your computer.
+- The review request and links only open a web page when you click them.
+
+## Getting started
+
+You need Obsidian on a Mac or Windows computer, and [LM Studio](https://lmstudio.ai/) to run the model.
+
+1. In Obsidian, go to **Settings > Community plugins > Browse**, search for `Private AI`, then click **Install** and **Enable**.
+2. Install LM Studio, download a model, and start its local server.
+3. Open the Private AI chat and ask something.
+
+Pick a model that supports tool use and, to read text in images, vision. These run on an Apple-silicon MacBook (M1 or later):
+
+- **Gemma 4 E4B** (recommended) for 16 GB of memory or more
+- **Gemma 4 E2B** for 8 GB of memory, such as a base MacBook Air M1
+
+If no model is loaded when you send a message, Private AI picks the smallest downloaded model that can use tools and LM Studio loads it. If the server isn't running or the model can't use tools, the chat tells you what to do.
+
+## How it looks
 
 Ask a question and the AI searches and reads your notes, then answers and lists the notes it read.
 
@@ -48,35 +69,37 @@ Changes to your vault always wait for you. The dialog shows exactly what will be
 
 ![The confirmation dialog showing a new note's content with Deny and Allow buttons](img/readme/confirm.png)
 
-![The new Spring Garden note open in Obsidian after clicking Allow](img/readme/created.png)
+![Private AI answering a question from the notes, then asking before it creates a new note](img/readme/demo.gif)
 
-## Example Queries
+## More features
 
-- "I have to have a difficult conversation with a friend, read my journal entry about the situation and help me come up with a good way to talk to my friend compassionately"
-- "My partner was a jerk to me, help me look at other alternative reasons why they may have reacted the way they did"
-- "Talk to this journal entry like a good friend"
-- "When did I first meet Jacob?"
-- "What did frank talk about at our meeting on Obsidian plugins?"
-- "What did I write about machine learning?"
-- "What are my thoughts on productivity systems?"
-- "Make a note in Projects called Garden with a checklist for spring planting"
-- "Move my 2023 trip notes into Archive/Travel"
+- **Open note context**: The AI knows which notes you have open, so you can ask about "this note".
+- **Find by tag**: Ask about your `#meeting` notes and the AI limits its search to notes with that tag.
+- **Text in images**: Optionally, a local vision model reads the text in your images once so searches can find it. The results are cached in the plugin folder.
+- **Chat history**: Reopen earlier chats from the History button and pick up where you left off.
+- **Your preferences**: Tell the AI how you'd like it to respond, once, in settings.
+- **Easy model swapping**: Choose any model you've downloaded in LM Studio.
+
+![Easy and powerful configuration](img/config.png)
+
+**Review request:** after you've had a few answers from the chat (five answered questions and at least an hour with the plugin), Private AI shows a pop-up asking you to leave a review. Choosing "Maybe later" or closing it brings it back after at least three days and three more answers. Leaving a review, starring the repository, or choosing "I already left a review" stops it for good. The pop-up is built into the plugin, loads nothing over the network, and only opens the review page or GitHub in your browser if you click those buttons.
 
 ## How it works
 
+Everything inside the box runs on your computer.
+
 ```
-Chat view ──► Pi agent loop (pi-agent-core + pi-ai, OpenAI-compatible) ──► LM Studio
-                  │
-                  ▼  tool calls over MCP (in-process only, no network port)
-          Built-in MCP server ──► vault tools ──► BM25 index + grep over your notes
+┌ your computer ─────────────────────────────────────────────────────────────┐
+│ Chat view ──► Pi agent loop (pi-agent-core + pi-ai) ──► LM Studio (local)   │
+│                   │                                                         │
+│                   ▼  tool calls over MCP (in-process only, no network port) │
+│           Built-in MCP server ──► vault tools ──► BM25 + grep over notes    │
+└─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Pick a model that supports tool use and, to read text in images, vision. These run on an Apple-silicon MacBook (M1 or later):
-
-- **Gemma 4 E4B** (recommended) for 16 GB of memory or more
-- **Gemma 4 E2B** for 8 GB of memory, such as a base MacBook Air M1
-
-If no model is loaded when you send a message, Private AI picks the smallest downloaded model that can use tools and LM Studio loads it.
+- The agent loop is the open-source [Pi](https://github.com/badlogic/pi-mono) harness. It talks to LM Studio over its OpenAI-compatible API.
+- The AI finds notes with BM25 ranked search plus grep over the files on disk, so there's no embedding model to load and no index to rebuild.
+- The vault tools live in an MCP server inside the plugin. It runs in-process and is used only by the chat.
 
 ## Development
 
@@ -85,7 +108,7 @@ If no model is loaded when you send a message, Private AI picks the smallest dow
 - `npm test` runs the unit and integration tests (Vitest). The agent stack under `src/agent/` has no Obsidian dependency, so the agent loop, MCP server, tools and search are tested in plain Node against an in-memory vault and a scripted model, plus a fake OpenAI-compatible server.
 - `npm run eval` boots real Obsidian with the test vault via wdio-obsidian-service (see `AGENTIC_HARNESS_PLAN.md`). The model is scripted, so it needs no LM Studio.
 - `npm run eval:live` is a manual suite against a real LM Studio (`e2e/live/`). Start LM Studio and its local server first. It checks that a model is loaded when none is, that the loaded model is reused, and that models without tool support or vision produce a clear message. It loads and unloads models and puts back what was loaded afterwards. The no-tools and no-vision cases are skipped unless such a model is downloaded (or named in `LIVE_NO_TOOLS_MODEL` / `LIVE_NO_VISION_MODEL`). Set `LMSTUDIO_URL` if the server is not at `http://localhost:1234`.
-- `npm run screenshots` recaptures the README screenshots and GIF in `img/readme/` from real Obsidian, using the demo notes in `e2e/vault` and a scripted model. On Linux run it as `xvfb-run -a -s "-screen 0 1280x800x24" npm run screenshots` (the GIF needs ffmpeg).
+- `npm run screenshots` recaptures the README screenshots and `demo.gif` in `img/readme/` from real Obsidian, using the demo notes in `e2e/vault` and a scripted model. On Linux run it as `xvfb-run -a -s "-screen 0 1280x800x24" npm run screenshots` (the GIF needs ffmpeg).
 
 ### Contributing
 
