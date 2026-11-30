@@ -1304,7 +1304,7 @@
 	flex: 1;
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+	gap: 8px;
 	min-width: 0;
 }
 
@@ -1355,10 +1355,27 @@
 	color: var(--text-faint);
 }
 
+.local-llm-templates-buttons {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+/* Same height and margin as the buttons next to it, whatever the theme does
+   to .mod-warning buttons or to the icon inside. */
+.local-llm-templates-buttons button {
+	margin: 0;
+}
+
 .local-llm-templates-delete {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
+}
+
+.local-llm-templates-delete .svg-icon {
+	width: var(--icon-s, 16px);
+	height: var(--icon-s, 16px);
 }
 
 @media (max-width: 600px) {
