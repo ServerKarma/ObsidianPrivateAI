@@ -6,6 +6,9 @@ import { ChatAgentError, PiChatAgent } from './agent/pi/PiChatAgent';
 import { imagesUnavailableMessage, noModelsMessage, noToolSupportMessage, noVisionMessage, serverOfflineMessage } from './services/modelGuidance';
 import { ImageTextExtractor } from './services/ImageTextExtractor';
 import { CleanupResult, removeLegacyEmbeddingFiles } from './services/LegacyEmbeddingCleanup';
+import { PromptTemplate, templateName, templatesFolder } from './views/promptTemplates';
+import { PromptTemplateStore } from './services/PromptTemplateStore';
+import { PromptTemplatesModal } from './views/PromptTemplatesModal';
 import { CHAT_RETENTION_CHOICES, ChatHistory } from './services/ChatHistory';
 import '../styles.css';
 import manifest from '../manifest.json';
@@ -31,6 +34,8 @@ export interface LocalLLMSettings {
 	// Files the agent can't see
 	excludedFolders: string[];
 	excludedFilePatterns: string[];
+	// Vault folder of the prompt notes offered by typing "/" in the chat box
+	promptTemplatesFolder: string;
 	// Keep chats in the plugin folder so they can be reopened from the History list
 	saveChatHistory: boolean;
 	// Days to keep saved chats; 0 keeps them indefinitely
@@ -62,6 +67,7 @@ export const DEFAULT_SETTINGS: LocalLLMSettings = {
 	enableImageTextExtraction: true,
 	excludedFolders: [],
 	excludedFilePatterns: [],
+	promptTemplatesFolder: 'Prompts',
 	saveChatHistory: true,
 	chatRetentionDays: 0,
 	contextNotesVisible: false,
@@ -83,6 +89,9 @@ export default class LocalLLMPlugin extends Plugin {
 	private imageProcessing: AbortController | null = null;
 	private usageTrackingIntervalId: number | null = null;
 	private reviewModalOpen = false;
+	promptTemplates: PromptTemplateStore;
+	/** Templates saved in data.json by earlier builds of this feature, moved into notes on start. */
+	private legacyTemplates: PromptTemplate[] = [];
 
 	async onload() {
 		LoggingUtility.initialize();
@@ -112,7 +121,11 @@ export default class LocalLLMPlugin extends Plugin {
 			app: this.app,
 			version: this.manifest.version,
 			pluginDir: this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`,
-			settings: () => this.settings,
+			// The prompt templates folder is for the "/" menu, not for answers.
+			settings: () => ({
+				...this.settings,
+				excludedFolders: [...(this.settings.excludedFolders ?? []), templatesFolder(this.settings.promptTemplatesFolder)]
+			}),
 			enableNoteChanges: async () => {
 				this.settings.allowNoteChanges = true;
 				await this.saveSettings();
@@ -125,7 +138,12 @@ export default class LocalLLMPlugin extends Plugin {
 			LoggingUtility.error('Failed to start the agent runtime:', error);
 		}
 
+		this.promptTemplates = new PromptTemplateStore(this.app, () => this.settings.promptTemplatesFolder);
+		this.promptTemplates.watch((ref) => this.registerEvent(ref));
+
 		this.app.workspace.onLayoutReady(async () => {
+			await this.migrateLegacyTemplates();
+			await this.promptTemplates.load();
 			await this.removeLegacyVectorStore();
 			await this.applyChatRetention();
 			await this.agentRuntime.warmIndex();
@@ -162,8 +180,40 @@ export default class LocalLLMPlugin extends Plugin {
 			}
 		});
 
+		this.addCommand({
+			id: 'manage-prompt-templates',
+			name: 'Manage prompt templates',
+			callback: () => this.openPromptTemplates()
+		});
+
 		// Add settings tab
 		this.addSettingTab(new LocalLLMSettingTab(this.app, this));
+	}
+
+	/** Opens the window for adding and editing the "/" prompt templates. */
+	openPromptTemplates(onClosed?: () => void): void {
+		new PromptTemplatesModal(this.app, this.promptTemplates, onClosed).open();
+	}
+
+	/** Moves templates kept in data.json by earlier builds into notes, then drops them from settings. */
+	private async migrateLegacyTemplates(): Promise<void> {
+		if (this.legacyTemplates.length === 0) return;
+		await this.promptTemplates.load();
+		for (const t of this.legacyTemplates) {
+			const name = templateName(t.name);
+			if (!name || !t.prompt.trim()) continue;
+			if (this.promptTemplates.list.some(existing => existing.name.toLowerCase() === name.toLowerCase())) continue;
+			try {
+				await this.promptTemplates.save({ name, prompt: t.prompt });
+			} catch (error) {
+				LoggingUtility.error(`Could not move prompt template ${name} into a note:`, error);
+				return; // Keep them in settings and try again next time.
+			}
+		}
+		this.legacyTemplates = [];
+		const data = (await this.loadData()) ?? {};
+		delete data.promptTemplates;
+		await this.saveData(Object.assign(data, this.settings));
 	}
 
 	async onunload() {
@@ -207,7 +257,17 @@ export default class LocalLLMPlugin extends Plugin {
 			data.systemPrompt = '';
 			changed = true;
 		}
+		if (Array.isArray(data.promptTemplates) && data.promptTemplates.length === 0) {
+			delete data.promptTemplates;
+			changed = true;
+		}
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
+		this.legacyTemplates = Array.isArray(data.promptTemplates)
+			? data.promptTemplates
+				.filter((t: unknown): t is PromptTemplate => !!t && typeof (t as PromptTemplate).name === 'string' && typeof (t as PromptTemplate).prompt === 'string')
+				.map((t: PromptTemplate) => ({ name: t.name, prompt: t.prompt }))
+			: [];
+		delete (this.settings as unknown as Record<string, unknown>).promptTemplates;
 		if (changed) {
 			await this.saveData(this.settings);
 		}
@@ -607,6 +667,8 @@ class LocalLLMSettingTab extends PluginSettingTab {
 				});
 			});
 
+		this.displayPromptTemplates(containerEl);
+
 		new Setting(containerEl).setName('Files the AI can\'t see').setHeading();
 
 		const excludedFoldersSetting = new Setting(containerEl)
@@ -822,6 +884,36 @@ class LocalLLMSettingTab extends PluginSettingTab {
 			// Show notice to user
 			new Notice('Failed to load models from LM Studio. Please check your API endpoint and ensure LM Studio is running.');
 		}
+	}
+
+	/** Saved prompts the chat box offers when you type "/". They are notes in a vault folder, edited in their own window. */
+	private displayPromptTemplates(containerEl: HTMLElement): void {
+		new Setting(containerEl).setName('Prompt templates').setHeading();
+		const names = this.plugin.promptTemplates.list.map(t => t.name.trim()).filter(Boolean);
+		const summary = names.length === 0
+			? 'None yet.'
+			: `${names.length} saved: ${names.slice(0, 4).map(n => '/' + n).join(', ')}${names.length > 4 ? ', …' : ''}`;
+		new Setting(containerEl)
+			.setName('Saved prompts')
+			.setDesc(`Type / in the chat box to pick one. ${summary}`)
+			.addButton(button => button
+				.setButtonText('Manage templates')
+				.setCta()
+				.onClick(() => this.plugin.openPromptTemplates(() => this.display())));
+
+		let reload: number | null = null;
+		new Setting(containerEl)
+			.setName('Templates folder')
+			.setDesc('Each template is a note in this vault folder: the note\'s name is what you type after /, and its text is the prompt. The AI doesn\'t search this folder.')
+			.addText(text => text
+				.setPlaceholder('Prompts')
+				.setValue(this.plugin.settings.promptTemplatesFolder)
+				.onChange(async (value) => {
+					this.plugin.settings.promptTemplatesFolder = value.trim();
+					await this.plugin.saveSettings();
+					if (reload !== null) window.clearTimeout(reload);
+					reload = window.setTimeout(() => void this.plugin.promptTemplates.load(), 500);
+				}));
 	}
 
 	private parseMultilineList(value: string): string[] {
