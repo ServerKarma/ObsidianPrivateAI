@@ -88,6 +88,7 @@ Changes to your vault always wait for you. The dialog shows exactly what will be
 - **Find by tag**: Ask about your `#meeting` notes and the AI limits its search to notes with that tag.
 - **Text in images**: Optionally, a local vision model reads the text in your images once so searches can find it. The results are cached in the plugin folder.
 - **Chat history**: Reopen earlier chats from the History button and pick up where you left off.
+- **Prompt templates**: Save prompts you use often as notes in a `Prompts` folder, then type `/` in the chat box to pick one. Manage them from a window in settings, or edit them like any other note.
 - **Your preferences**: Tell the AI how you'd like it to respond, once, in settings.
 - **Easy model swapping**: Choose any model you've downloaded in LM Studio, Ollama or Jan.
 
