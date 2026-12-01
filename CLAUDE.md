@@ -18,7 +18,8 @@ Private AI is an Obsidian plugin (desktop only) that chats with your notes throu
 
 ## Working on it
 
-- Run `npm run build` (type check + bundle) after every change, and `npm run lint` and `npm test` before you finish. `npm run lint` runs the same eslint rules as Obsidian's community plugin review; keep it clean. `npm run eval:offline` runs the real-Obsidian suite with a scripted model.
+- Run `npm run build` (type check + bundle) after every change, and `npm test` before you finish.
+- **Before opening or updating any pull request, `npm run check:review` must pass.** It mirrors Obsidian's community plugin review: `npm run lint` (the review's eslint rules plus its CSS rule, no `!important` in `styles.css`) and `npm audit` (the review's dependency advisories). Errors in that review get the plugin delisted, so don't open a PR with it failing, and fix new warnings rather than adding to them. CI runs the same check on every PR. `npm run eval:offline` runs the real-Obsidian suite with a scripted model.
 - Releases are automatic: every push to `main` runs `.github/workflows/auto-release.yml`, which bumps the patch version, builds, tests, tags and publishes. Don't bump versions by hand.
 - Pull requests should include a short GIF or video of the change working in the real plugin UI, or say that the change has no visible UI effect.
 

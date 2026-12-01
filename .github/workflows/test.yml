@@ -22,8 +22,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Lint (the rules Obsidian's plugin review uses)
-        run: npm run lint
+      - name: Obsidian plugin review checks (eslint rules, CSS, dependency advisories)
+        run: npm run check:review
 
       - name: Run tests
         run: npm run test
