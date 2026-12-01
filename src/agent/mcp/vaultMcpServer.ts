@@ -26,7 +26,7 @@ export const WRITES_STAY_OFF_MESSAGE =
  */
 export function createVaultMcpServer(tools: VaultToolDefinition[], options: VaultMcpServerOptions): Server {
 	const server = new Server(
-		{ name: MCP_SERVER_NAME, title: 'Obsidian Private AI vault', version: options.version },
+		{ name: MCP_SERVER_NAME, title: 'Private Local AI vault', version: options.version },
 		{
 			capabilities: { tools: { listChanged: false } },
 			instructions:
@@ -64,7 +64,7 @@ export function createVaultMcpServer(tools: VaultToolDefinition[], options: Vaul
 				content: [{
 					type: 'text',
 					text: hidden
-						? `${request.params.name} is disabled: note changes are turned off in the Private AI settings.`
+						? `${request.params.name} is disabled: note changes are turned off in the Private Local AI settings.`
 						: `Unknown tool: ${request.params.name}`,
 				}],
 			};

@@ -1,6 +1,6 @@
-# Private AI: notes for Claude
+# Private Local AI: notes for Claude
 
-Private AI is an Obsidian plugin (desktop only) that chats with your notes through a local AI server (LM Studio, Ollama, llama.cpp or Jan). See `README.md` for what it does and how it works.
+Private Local AI is an Obsidian plugin (desktop only) that chats with your notes through a local AI server (LM Studio, Ollama, llama.cpp or Jan). See `README.md` for what it does and how it works.
 
 ## Rules
 

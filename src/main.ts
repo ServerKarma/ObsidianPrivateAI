@@ -224,7 +224,7 @@ export default class LocalLLMPlugin extends Plugin {
 	}
 
 	async onunload() {
-		LoggingUtility.log('Unloading Private AI Chat plugin');
+		LoggingUtility.log('Unloading Private Local AI Chat plugin');
 
 		await this.flushUsageTracking();
 
@@ -377,7 +377,7 @@ export default class LocalLLMPlugin extends Plugin {
 					result.empty ? `${result.empty} had no text` : '',
 					result.failed ? `${result.failed} could not be read and will be tried again` : ''
 				].filter(Boolean).join('; ');
-				new Notice(`Private AI read text from ${result.processed} image${result.processed === 1 ? '' : 's'}${details ? ` (${details})` : ''}.`, result.failed ? 8000 : undefined);
+				new Notice(`Private Local AI read text from ${result.processed} image${result.processed === 1 ? '' : 's'}${details ? ` (${details})` : ''}.`, result.failed ? 8000 : undefined);
 			}
 		} catch (error) {
 			LoggingUtility.error('Image processing failed:', error);
@@ -405,7 +405,7 @@ export default class LocalLLMPlugin extends Plugin {
 		if (result.removedFiles.length > 0) {
 			LoggingUtility.log('Removed old embedding files:', result.removedFiles, result.removedFolders);
 			const mb = result.bytesFreed / (1024 * 1024);
-			new Notice(`Private AI no longer uses embeddings. Removed the old search index${mb >= 0.1 ? ` (${mb.toFixed(1)} MB)` : ''}.`);
+			new Notice(`Private Local AI no longer uses embeddings. Removed the old search index${mb >= 0.1 ? ` (${mb.toFixed(1)} MB)` : ''}.`);
 		}
 		return result;
 	}
@@ -575,7 +575,7 @@ class LocalLLMSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName('Local server')
-			.setDesc('The app that runs the AI model on this computer. Private AI only talks to the server at the endpoint below.')
+			.setDesc('The app that runs the AI model on this computer. Private Local AI only talks to the server at the endpoint below.')
 			.addDropdown(dropdown => {
 				for (const choice of SERVER_CHOICES) dropdown.addOption(choice.type, choice.label);
 				dropdown.setValue(this.plugin.settings.serverType);
@@ -865,7 +865,7 @@ class LocalLLMSettingTab extends PluginSettingTab {
 		});
 
 		// Add version display
-		containerEl.createEl('p', { text: `Private AI version ${manifest.version}` })
+		containerEl.createEl('p', { text: `Private Local AI version ${manifest.version}` })
 
 		reportButton.addEventListener('click', () => {
 			window.open('https://github.com/gabosgab/ObsidianPrivateAI/issues/new?template=bug_report.md', '_blank');

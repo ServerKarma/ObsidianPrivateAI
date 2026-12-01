@@ -24,7 +24,7 @@ Changing the vault:
 
 export function buildSystemPrompt(userPreferences: string, toolsEnabled: boolean, today = new Date()): string {
 	const parts = [
-		"You are Private AI, a helpful assistant that runs locally inside the user's Obsidian vault.",
+		"You are Private Local AI, a helpful assistant that runs locally inside the user's Obsidian vault.",
 		`Today's date is ${today.toISOString().slice(0, 10)}.`,
 	];
 	if (toolsEnabled) parts.push(AGENT_TOOL_GUIDE);

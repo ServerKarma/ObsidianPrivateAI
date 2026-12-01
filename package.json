@@ -1,7 +1,7 @@
 {
   "name": "private-ai",
   "version": "1.0.86",
-  "description": "Chat with your notes using a local AI model. Private by design: your notes never leave your device.",
+  "description": "Chat with your notes using a private, local AI. Runs offline on your own LLM in LM Studio, Ollama, llama.cpp or Jan, so your notes never leave your device.",
   "main": "main.js",
   "scripts": {
     "dev": "node esbuild.config.mjs",
@@ -16,10 +16,21 @@
   "keywords": [
     "obsidian",
     "plugin",
-    "local-llm",
-    "chat",
+    "obsidian-plugin",
+    "private",
+    "local",
     "ai",
-    "private"
+    "local-ai",
+    "llm",
+    "local-llm",
+    "offline",
+    "chat",
+    "chat-with-notes",
+    "lm-studio",
+    "ollama",
+    "llama-cpp",
+    "jan",
+    "privacy"
   ],
   "author": "GB",
   "license": "MIT",

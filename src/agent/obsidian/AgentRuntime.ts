@@ -48,7 +48,7 @@ export class AgentRuntime {
 		this.imageCache = new ImageTextCache(app, `${pluginDir}/image-text-cache.json`);
 		this.search = new VaultSearch(this.vault, () => settings(), this.imageCache);
 		// Every create/edit/move/delete asks the user in Obsidian first.
-		this.tools = createVaultTools({ vault: this.vault, search: this.search, confirm: createModalConfirm(app, () => 'Private AI') });
+		this.tools = createVaultTools({ vault: this.vault, search: this.search, confirm: createModalConfirm(app, () => 'Private Local AI') });
 	}
 
 	async init(): Promise<void> {
@@ -69,7 +69,7 @@ export class AgentRuntime {
 	/** One question at a time: tool calls that arrive while it is open share the answer. */
 	private askToEnableChanges(wants: string): Promise<boolean> {
 		if (!this.enabling) {
-			this.enabling = askToEnableChanges(this.options.app, 'Private AI', wants)
+			this.enabling = askToEnableChanges(this.options.app, 'Private Local AI', wants)
 				.then(async (yes) => {
 					if (yes) await this.options.enableNoteChanges();
 					return yes;

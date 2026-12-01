@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in Private AI is broken or behaves unexpectedly.
+description: Something in Private Local AI is broken or behaves unexpectedly.
 title: "[Bug] "
 labels: ["bug"]
 assignees: ["ServerKarma"]
@@ -22,7 +22,7 @@ body:
       label: Steps to reproduce
       description: The exact steps that trigger the bug.
       placeholder: |
-        1. Open the Private AI chat
+        1. Open the Private Local AI chat
         2. Ask "..."
         3. See error
     validations:
@@ -36,8 +36,8 @@ body:
   - type: input
     id: plugin-version
     attributes:
-      label: Private AI version
-      description: Settings → Community plugins → Private AI.
+      label: Private Local AI version
+      description: Settings → Community plugins → Private Local AI.
       placeholder: "1.0.71"
     validations:
       required: true

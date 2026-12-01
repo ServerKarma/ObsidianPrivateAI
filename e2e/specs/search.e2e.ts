@@ -6,7 +6,7 @@ import { FakeLmStudio, lastUserText, startFakeLmStudio, toolResults } from "../s
  * notes across eight folders, with look-alike notes on purpose): BM25 search
  * must rank the right note first, and grep must return exactly the right notes.
  */
-describe("Private AI search over a larger vault", function () {
+describe("Private Local AI search over a larger vault", function () {
     /** Runs one of the plugin's vault tools the way the agent does and returns its text result. */
     async function runTool(name: string, args: Record<string, unknown>): Promise<string> {
         return browser.executeObsidian(async ({ app }, toolName, toolArgs) => {

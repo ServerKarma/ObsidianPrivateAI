@@ -106,7 +106,7 @@ export class ChatView extends ItemView {
 	}
 
 	getDisplayText(): string {
-		return 'Private AI';
+		return 'Private Local AI';
 	}
 
 	getIcon(): string {
@@ -132,7 +132,7 @@ export class ChatView extends ItemView {
 		});
 
 		settingsButton.addEventListener('click', () => {
-			// Open the settings panel and navigate to Private AI plugin settings
+			// Open the settings panel and navigate to Private Local AI plugin settings
 			const settingTab = (this.app as unknown as ObsidianApp).setting;
 			if (settingTab) {
 				settingTab.open();
@@ -967,7 +967,7 @@ export class ChatView extends ItemView {
 			await this.renderAssistantMessageContent(contentEl, message);
 
 			// Add refresh button for installation messages (welcome messages with installation instructions)
-			if (!message.isStreaming && message.id === 'welcome' && message.content.includes('Welcome to Private AI!')) {
+			if (!message.isStreaming && message.id === 'welcome' && message.content.includes('Welcome to Private Local AI!')) {
 				const refreshButton = messageEl.createEl('button', {
 					cls: 'local-llm-refresh-button',
 					text: '🔄 Test connection',

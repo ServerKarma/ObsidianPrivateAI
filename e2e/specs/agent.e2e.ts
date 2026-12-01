@@ -5,7 +5,7 @@ import { FakeLmStudio, lastUserText, startFakeLmStudio, toolResults } from "../s
  * Offline agent evals in real Obsidian: the real plugin (Pi agent, built-in MCP
  * server, BM25 search) against a scripted OpenAI-compatible server.
  */
-describe("Private AI agent in real Obsidian", function () {
+describe("Private Local AI agent in real Obsidian", function () {
     let llm: FakeLmStudio;
 
     before(async function () {

@@ -8,7 +8,7 @@ import { askAndWait, errorDialogText, inputPlaceholder, newChatWelcome, processO
  * closed port and a stub server, so they run anywhere; the live suite repeats the
  * capability cases against a real LM Studio.
  */
-describe("Private AI when the server or model can't be used", function () {
+describe("Private Local AI when the server or model can't be used", function () {
     const servers: FakeLmStudio[] = [];
 
     /** A stub LM Studio that reports these downloaded models; any chat request is answered. */
@@ -44,7 +44,7 @@ describe("Private AI when the server or model can't be used", function () {
 
         it("opens the chat with setup instructions instead of an error", async function () {
             const welcome = await newChatWelcome();
-            expect(welcome).toContain("Welcome to Private AI");
+            expect(welcome).toContain("Welcome to Private Local AI");
             expect(welcome).toContain("lmstudio.ai");
             expect(welcome).toContain("Gemma 4 E4B");
             expect(welcome).toContain("Start the local server");
@@ -58,7 +58,7 @@ describe("Private AI when the server or model can't be used", function () {
                 await plugins.enablePlugin("private-ai");
             });
             await useServer(endpoint);
-            expect(await newChatWelcome()).toContain("Welcome to Private AI");
+            expect(await newChatWelcome()).toContain("Welcome to Private Local AI");
             expect(await errorDialogText()).toBe("");
         });
 
@@ -130,7 +130,7 @@ describe("Private AI when the server or model can't be used", function () {
 
         it("gives up after a few seconds and shows the setup instructions", async function () {
             await browser.waitUntil(async () => (await browser.execute(() =>
-                document.querySelector('[data-type="local-llm-chat-view"] .local-llm-message-content')?.textContent ?? "")).includes("Welcome to Private AI"), {
+                document.querySelector('[data-type="local-llm-chat-view"] .local-llm-message-content')?.textContent ?? "")).includes("Welcome to Private Local AI"), {
                 timeout: 15000,
                 timeoutMsg: "the setup instructions never appeared",
             });

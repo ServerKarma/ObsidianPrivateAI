@@ -52,7 +52,7 @@ ${isLmStudio ? `* **In LM Studio, click the Local Server tab on the left hand si
     * Verify that the server is running
     * Verify that Cross-Origin-Resource-Sharing CORS is enabled
     * Verify that the port number matches that in the settings page of this plugin
-` : `* Verify that the port number matches the API endpoint in the Private AI settings
+` : `* Verify that the port number matches the API endpoint in the Private Local AI settings
 * Verify that the server allows requests from Obsidian (CORS)
 `}`;
 }

@@ -13,7 +13,7 @@ p{font-size:30px;font-weight:500;color:#b9b4c7}
 </style>`;
 const pages = {
   cardA: `<div class="card"><h1>Some notes are too personal<br>for <em>cloud AI</em>.</h1></div>`,
-  cardD: `<div class="card"><h1>The AI runs on your laptop.<br><em>Your notes never leave it.</em></h1><div class="tag">Private AI &nbsp;·&nbsp; free plugin for Obsidian</div></div>`,
+  cardD: `<div class="card"><h1>The AI runs on your laptop.<br><em>Your notes never leave it.</em></h1><div class="tag">Private Local AI &nbsp;·&nbsp; free plugin for Obsidian</div></div>`,
   cap1: `<div class="cap"><b>Talk through your journal</b><span>The AI runs on this laptop. No cloud.</span></div>`,
   cap2: `<div class="cap"><b>Find anything you once wrote down</b><span>Your notes never leave your machine.</span></div>`,
 };

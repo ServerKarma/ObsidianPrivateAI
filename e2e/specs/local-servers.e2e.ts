@@ -28,7 +28,7 @@ async function closedEndpoint(): Promise<string> {
     return `http://127.0.0.1:${port}/v1/chat/completions`;
 }
 
-describe("Private AI with Ollama and other local servers", function () {
+describe("Private Local AI with Ollama and other local servers", function () {
     let ollama: FakeOllama | null = null;
 
     after(async function () {
