@@ -1,6 +1,6 @@
 {
   "name": "private-ai",
-  "version": "1.0.87",
+  "version": "1.0.88",
   "description": "Private, offline AI assistant and agent for your notes: a local ChatGPT alternative. Chat with your vault using your own local model (LLM) in LM Studio, Ollama, llama.cpp or Jan. Privacy first: your notes never leave your device.",
   "main": "main.js",
   "scripts": {
@@ -12,7 +12,8 @@
     "eval:offline": "E2E_OFFLINE=1 wdio run tests/e2e/wdio.conf.mts",
     "eval:live": "wdio run tests/e2e/wdio.live.conf.mts",
     "screenshots": "wdio run tests/e2e/wdio.readme.conf.mts",
-    "lint": "eslint ."
+    "lint": "eslint . && node scripts/check-css.mjs",
+    "check:review": "npm run lint && npm audit --audit-level=moderate"
   },
   "keywords": [
     "obsidian",
