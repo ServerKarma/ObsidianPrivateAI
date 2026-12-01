@@ -71,8 +71,8 @@
 
 .local-llm-message-user .local-llm-message-content {
 	margin-bottom: 0;
-	user-select: text !important;
-	-webkit-user-select: text !important;
+	user-select: text;
+	-webkit-user-select: text;
 	cursor: text;
 }
 
@@ -328,6 +328,19 @@
 	line-height: 1.4;
 }
 
+.local-llm-input {
+	height: var(--local-llm-input-height, auto);
+	overflow-y: hidden;
+}
+
+.local-llm-input.local-llm-input-capped {
+	overflow-y: auto;
+}
+
+.local-llm-input.local-llm-input-measuring {
+	height: auto;
+}
+
 .local-llm-input:focus {
 	outline: none;
 	border-color: var(--interactive-accent);
@@ -360,10 +373,10 @@
 	cursor: not-allowed;
 }
 
-.local-llm-stop-button {
+.local-llm-input-container button.local-llm-stop-button {
 	padding: 8px 16px;
-	background-color: #dc3545 !important;
-	color: white !important;
+	background-color: #dc3545;
+	color: white;
 	border: none;
 	border-radius: 6px;
 	cursor: pointer;
@@ -374,8 +387,8 @@
 	transition: background-color 0.2s ease;
 }
 
-.local-llm-stop-button:hover:not(:disabled) {
-	background-color: #c82333 !important;
+.local-llm-input-container button.local-llm-stop-button:hover:not(:disabled) {
+	background-color: #c82333;
 }
 
 .local-llm-stop-button:disabled {
@@ -860,16 +873,19 @@
 	box-shadow: 0 0 0 2px var(--interactive-accent-hover);
 }
 
-.local-llm-slider-value {
-	margin-left: 12px;
-	font-weight: bold;
+/* System prompt: the text box goes under its label, full width. */
+.local-llm-stacked-setting {
+	flex-wrap: wrap;
 }
 
-/* System prompt textarea styles */
+.local-llm-stacked-setting .setting-item-control {
+	flex: 1 1 100%;
+	min-width: 0;
+}
+
 .local-llm-system-prompt-textarea {
 	width: 100%;
 	margin-top: 8px;
-	margin-bottom: 16px;
 	resize: vertical;
 }
 
@@ -940,20 +956,20 @@
 	z-index: 1000;
 }
 
-.local-llm-stop-button-visible {
-	display: block !important;
+.local-llm-input-container button.local-llm-stop-button-visible {
+	display: block;
 }
 
-.local-llm-stop-button-hidden {
-	display: none !important;
+.local-llm-input-container button.local-llm-stop-button-hidden {
+	display: none;
 }
 
-.local-llm-send-button-visible {
-	display: block !important;
+.local-llm-input-container button.local-llm-send-button-visible {
+	display: block;
 }
 
-.local-llm-send-button-hidden {
-	display: none !important;
+.local-llm-input-container button.local-llm-send-button-hidden {
+	display: none;
 }
 
 .local-llm-note-clickable {

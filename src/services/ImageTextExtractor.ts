@@ -1,4 +1,4 @@
-import { TFile, Notice } from 'obsidian';
+import { App, TFile } from 'obsidian';
 import { LLMService } from './LLMService';
 import { LoggingUtility } from '../utils/LoggingUtility';
 
@@ -22,11 +22,11 @@ export interface VisionModelCapabilities {
 
 export class ImageTextExtractor {
 	private llmService: LLMService;
-	private app: any; // App instance for file operations
+	private app: App;
 	private visionCapabilities: VisionModelCapabilities | null = null;
 	private capabilitiesChecked: boolean = false;
 
-	constructor(llmService: LLMService, app: any) {
+	constructor(llmService: LLMService, app: App) {
 		this.llmService = llmService;
 		this.app = app;
 	}
@@ -41,9 +41,6 @@ export class ImageTextExtractor {
 
 		try {
 			LoggingUtility.log('Checking vision capabilities of LLM model...');
-
-			// Try to get available models first
-			const availableModels = await this.llmService.getAvailableModels();
 
 			// Try a simple vision test with a minimal prompt
 			const testResult = await this.testVisionCapability();
@@ -142,7 +139,7 @@ export class ImageTextExtractor {
 			return {
 				success: false,
 				extractedText: '',
-				error: `Extraction failed: ${error.message}`,
+				error: `Extraction failed: ${error instanceof Error ? error.message : String(error)}`,
 				failed: true,
 				modelCapabilities: this.visionCapabilities || { supportsVision: false }
 			};
@@ -170,7 +167,7 @@ export class ImageTextExtractor {
 			return `data:${mimeType};base64,${base64}`;
 		} catch (error) {
 			LoggingUtility.error('Error reading image file as base64:', error);
-			throw new Error(`Failed to read image file: ${error.message}`);
+			throw new Error(`Failed to read image file: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
 		}
 	}
 

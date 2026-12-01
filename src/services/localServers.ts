@@ -163,7 +163,7 @@ export function isServerType(value: unknown): value is ServerType {
  * from its port. Anything unrecognised stays LM Studio, the old default.
  */
 export function guessServerType(endpoint: string | undefined): ServerType {
-	let port = '';
+	let port: string;
 	try {
 		port = new URL(endpoint ?? '').port;
 	} catch {

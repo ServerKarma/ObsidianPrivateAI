@@ -22,7 +22,7 @@ export class ReviewModal extends Modal {
 		const { contentEl } = this;
 		contentEl.empty();
 
-		contentEl.createEl('div', { cls: 'local-llm-review-modal-stars', text: '★★★★★' });
+		contentEl.createDiv({ cls: 'local-llm-review-modal-stars', text: '★★★★★' });
 		contentEl.createEl('h2', { cls: 'local-llm-review-modal-title', text: 'Enjoying Private Local AI?' });
 		contentEl.createEl('p', {
 			cls: 'local-llm-review-modal-body',
@@ -34,7 +34,7 @@ export class ReviewModal extends Modal {
 			text: 'Would you take 30 seconds to leave a review?'
 		});
 
-		const actions = contentEl.createEl('div', { cls: 'local-llm-review-modal-actions' });
+		const actions = contentEl.createDiv({ cls: 'local-llm-review-modal-actions' });
 		const reviewButton = actions.createEl('button', {
 			text: 'Leave a review',
 			cls: 'mod-cta local-llm-review-modal-primary',
@@ -48,7 +48,7 @@ export class ReviewModal extends Modal {
 		});
 		starButton.addEventListener('click', () => this.choose('star'));
 
-		const footer = contentEl.createEl('div', { cls: 'local-llm-review-modal-footer' });
+		const footer = contentEl.createDiv({ cls: 'local-llm-review-modal-footer' });
 		const laterButton = footer.createEl('button', {
 			text: 'Maybe later',
 			cls: 'local-llm-review-modal-link',

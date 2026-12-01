@@ -2,7 +2,7 @@ import * as path from "path";
 import { fileURLToPath } from "url";
 
 const e2eDir = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(e2eDir, "..");
+const rootDir = path.resolve(e2eDir, "..", "..");
 
 export const config: WebdriverIO.Config = {
     runner: "local",

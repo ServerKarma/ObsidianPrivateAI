@@ -1,6 +1,6 @@
 import { App, TFile } from 'obsidian';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { AgentTool } from '@mariozechner/pi-agent-core';
 import { ObsidianVaultAdapter } from './ObsidianVaultAdapter';
 import { ImageProcessResult, ImageTextCache, ImageTextSource } from './ImageTextCache';
@@ -56,7 +56,7 @@ export class AgentRuntime {
 	}
 
 	/** A new MCP server instance over the shared vault tools. */
-	createMcpServer(): Server {
+	createMcpServer(): McpServer {
 		return createVaultMcpServer(this.tools, {
 			version: this.options.version,
 			allowWrites: () => this.options.settings().allowNoteChanges,

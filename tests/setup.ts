@@ -59,4 +59,26 @@ if (typeof HTMLElement !== 'undefined') {
     configurable: true
   });
 
+
+  Object.defineProperty(HTMLElement.prototype, 'createSpan', {
+    value(this: HTMLElement, options?: { cls?: string; text?: string }) {
+      return (this as any).createEl('span', options);
+    },
+    configurable: true
+  });
+
+  Object.defineProperty(HTMLElement.prototype, 'toggleClass', {
+    value(this: HTMLElement, cls: string, on: boolean) {
+      this.classList.toggle(cls, on);
+    },
+    configurable: true
+  });
+
+  Object.defineProperty(HTMLElement.prototype, 'setCssProps', {
+    value(this: HTMLElement, props: Record<string, string>) {
+      for (const [k, v] of Object.entries(props)) this.style.setProperty(k, v);
+    },
+    configurable: true
+  });
+
 }

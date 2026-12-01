@@ -1,4 +1,4 @@
-import { App, Plugin, PluginSettingTab, Setting, WorkspaceLeaf, ItemView, Notice } from 'obsidian';
+import { App, DropdownComponent, Notice, Plugin, PluginSettingTab, SettingDefinitionItem, WorkspaceLeaf } from 'obsidian';
 import { ChatView } from './views/ChatView';
 import { LoggingUtility } from './utils/LoggingUtility';
 import { AgentRuntime } from './agent/obsidian/AgentRuntime';
@@ -91,7 +91,7 @@ export default class LocalLLMPlugin extends Plugin {
 	/** Saved chats, in the plugin's own folder (never in the notes). */
 	chatHistory: ChatHistory;
 	agentRuntime: AgentRuntime;
-	private llmService: any; // LLMService instance for image processing
+	private llmService: unknown; // LLMService instance for image processing
 	private imageProcessing: AbortController | null = null;
 	private usageTrackingIntervalId: number | null = null;
 	private reviewModalOpen = false;
@@ -167,7 +167,7 @@ export default class LocalLLMPlugin extends Plugin {
 
 		// Add ribbon icon to open chat
 		this.addRibbonIcon('sparkles', 'Open private AI', () => {
-			this.activateView();
+			void this.activateView();
 		});
 
 		// Add command to open chat
@@ -175,7 +175,7 @@ export default class LocalLLMPlugin extends Plugin {
 			id: 'open-local-llm-chat',
 			name: 'Open',
 			callback: () => {
-				this.activateView();
+				void this.activateView();
 			}
 		});
 
@@ -218,20 +218,21 @@ export default class LocalLLMPlugin extends Plugin {
 			}
 		}
 		this.legacyTemplates = [];
-		const data = (await this.loadData()) ?? {};
+		const data = await this.readSavedData();
 		delete data.promptTemplates;
 		await this.saveData(Object.assign(data, this.settings));
 	}
 
-	async onunload() {
+	onunload() {
 		LoggingUtility.log('Unloading Private Local AI Chat plugin');
-
-		await this.flushUsageTracking();
-
 		this.imageProcessing?.abort();
-		if (this.agentRuntime) {
-			await this.agentRuntime.shutdown();
-		}
+		void this.shutdown();
+	}
+
+	/** Saves usage time and stops the agent; onunload can't wait for it. */
+	private async shutdown(): Promise<void> {
+		await this.flushUsageTracking();
+		await this.agentRuntime?.shutdown();
 	}
 
 	/** Deletes saved chats older than the "Keep chats for" setting. Returns how many were removed. */
@@ -251,8 +252,14 @@ export default class LocalLLMPlugin extends Plugin {
 		return this.applyChatRetention();
 	}
 
+	/** data.json as saved, which may hold settings from older versions. */
+	private async readSavedData(): Promise<Record<string, unknown>> {
+		const data: unknown = await this.loadData();
+		return data && typeof data === 'object' ? data as Record<string, unknown> : {};
+	}
+
 	async loadSettings() {
-		const data = (await this.loadData()) ?? {};
+		const data = await this.readSavedData();
 		let changed = false;
 		for (const key of REMOVED_SETTINGS) {
 			if (key in data) {
@@ -266,7 +273,7 @@ export default class LocalLLMPlugin extends Plugin {
 		}
 		if (!isServerType(data.serverType)) {
 			// Saved before the server choice existed: tell it from the endpoint's port.
-			data.serverType = guessServerType(data.apiEndpoint ?? DEFAULT_SETTINGS.apiEndpoint);
+			data.serverType = guessServerType(typeof data.apiEndpoint === 'string' ? data.apiEndpoint : DEFAULT_SETTINGS.apiEndpoint);
 			changed = true;
 		}
 		if (Array.isArray(data.promptTemplates) && data.promptTemplates.length === 0) {
@@ -274,11 +281,10 @@ export default class LocalLLMPlugin extends Plugin {
 			changed = true;
 		}
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
-		this.legacyTemplates = Array.isArray(data.promptTemplates)
-			? data.promptTemplates
-				.filter((t: unknown): t is PromptTemplate => !!t && typeof (t as PromptTemplate).name === 'string' && typeof (t as PromptTemplate).prompt === 'string')
-				.map((t: PromptTemplate) => ({ name: t.name, prompt: t.prompt }))
-			: [];
+		const savedTemplates: unknown[] = Array.isArray(data.promptTemplates) ? (data.promptTemplates as unknown[]) : [];
+		this.legacyTemplates = savedTemplates
+			.filter((t): t is PromptTemplate => !!t && typeof (t as PromptTemplate).name === 'string' && typeof (t as PromptTemplate).prompt === 'string')
+			.map((t) => ({ name: t.name, prompt: t.prompt }));
 		delete (this.settings as unknown as Record<string, unknown>).promptTemplates;
 		if (changed) {
 			await this.saveData(this.settings);
@@ -381,7 +387,7 @@ export default class LocalLLMPlugin extends Plugin {
 			}
 		} catch (error) {
 			LoggingUtility.error('Image processing failed:', error);
-			if (!background) new Notice(`Image processing failed: ${error?.message ?? error}`);
+			if (!background) new Notice(`Image processing failed: ${error instanceof Error ? error.message : String(error)}`);
 		} finally {
 			this.imageProcessing = null;
 		}
@@ -507,7 +513,7 @@ export default class LocalLLMPlugin extends Plugin {
 	async activateView() {
 		const { workspace } = this.app;
 
-		let leaf: WorkspaceLeaf | null = null;
+		let leaf: WorkspaceLeaf | null;
 		const leaves = workspace.getLeavesOfType(CHAT_VIEW_TYPE);
 
 		if (leaves.length > 0) {
@@ -526,455 +532,435 @@ export default class LocalLLMPlugin extends Plugin {
 
 		// Reveal the leaf in case it is in a collapsed sidebar
 		if (leaf) {
-			workspace.revealLeaf(leaf);
+			await workspace.revealLeaf(leaf);
 		}
 	}
 }
 
 class LocalLLMSettingTab extends PluginSettingTab {
 	plugin: LocalLLMPlugin;
+	/** The Model dropdown, filled in once the server's model list arrives. */
+	private modelDropdown: DropdownComponent | null = null;
+	private templatesReload: number | null = null;
 
 	constructor(app: App, plugin: LocalLLMPlugin) {
 		super(app, plugin);
 		this.plugin = plugin;
 	}
 
-	display(): void {
-		const { containerEl } = this;
+	/** Declarative settings (Obsidian 1.13+), so every setting shows up in Obsidian's settings search. */
+	getSettingDefinitions(): SettingDefinitionItem[] {
+		const settings = this.plugin.settings;
+		const server = serverProfile(settings.serverType);
+		const save = () => this.plugin.saveSettings();
+		const names = this.plugin.promptTemplates?.list.map(t => t.name.trim()).filter(Boolean) ?? [];
+		const templatesSummary = names.length === 0
+			? 'None yet.'
+			: `${names.length} saved: ${names.slice(0, 4).map(n => '/' + n).join(', ')}${names.length > 4 ? ', …' : ''}`;
+		const imageCache = this.plugin.agentRuntime?.imageCache;
 
-		containerEl.empty();
-
-		// Helper to create a slider with live value label and custom style
-		const addStyledSlider = (setting: Setting, opts: {
-			min: number, max: number, step: number, value: number, onChange: (value: number) => Promise<void>,
-			format?: (value: number) => string
-		}) => {
-			let valueLabel: HTMLSpanElement | null = null;
-			setting.addSlider(slider => {
-				slider.setLimits(opts.min, opts.max, opts.step)
-					.setValue(opts.value)
-					.setDynamicTooltip()
-					.onChange(async (value) => {
-						if (valueLabel) valueLabel.textContent = opts.format ? opts.format(value) : value.toString();
-						await opts.onChange(value);
-					});
-				slider.sliderEl.classList.add('local-llm-settings-slider');
-				// Live update label as slider moves
-				slider.sliderEl.addEventListener('input', (e: Event) => {
-					const val = parseFloat((e.target as HTMLInputElement).value);
-					if (valueLabel) valueLabel.textContent = opts.format ? opts.format(val) : val.toString();
-				});
-				valueLabel = document.createElement('span');
-				valueLabel.className = 'local-llm-slider-value';
-				valueLabel.textContent = opts.format ? opts.format(opts.value) : opts.value.toString();
-				slider.sliderEl.parentElement?.appendChild(valueLabel);
-			});
-		};
-
-		const server = serverProfile(this.plugin.settings.serverType);
-
-		new Setting(containerEl)
-			.setName('Local server')
-			.setDesc('The app that runs the AI model on this computer. Private Local AI only talks to the server at the endpoint below.')
-			.addDropdown(dropdown => {
-				for (const choice of SERVER_CHOICES) dropdown.addOption(choice.type, choice.label);
-				dropdown.setValue(this.plugin.settings.serverType);
-				dropdown.onChange(async (value) => {
-					if (!isServerType(value)) return;
-					this.plugin.settings.serverType = value;
-					// Move to the new server's usual address, unless the user typed their own.
-					if (isPresetEndpoint(this.plugin.settings.apiEndpoint)) {
-						this.plugin.settings.apiEndpoint = serverProfile(value).defaultEndpoint;
-					}
-					// A model name from one server means nothing to another.
-					this.plugin.settings.model = undefined;
-					await this.plugin.saveSettings();
-					this.display();
-				});
-			});
-
-		new Setting(containerEl)
-			.setName('API endpoint')
-			.setDesc(`The OpenAI-compatible chat completions URL of ${server.name}.`)
-			.addText(text => text
-				.setPlaceholder(server.defaultEndpoint)
-				.setValue(this.plugin.settings.apiEndpoint)
-				.onChange(async (value) => {
-					this.plugin.settings.apiEndpoint = value;
-					await this.plugin.saveSettings();
-				}));
-
-		new Setting(containerEl)
-			.setName('API key')
-			.setDesc(server.apiKeyHelp)
-			.addText(text => text
-				.setPlaceholder('Enter API key')
-				.setValue(this.plugin.settings.apiKey ?? '')
-				.onChange(async (value) => {
-					const trimmedValue = value.trim();
-					this.plugin.settings.apiKey = trimmedValue.length > 0 ? trimmedValue : undefined;
-					await this.plugin.saveSettings();
-				}));
-
-		// Model dropdown setting
-		const modelSetting = new Setting(containerEl)
-			.setName('Model')
-			.setDesc(`Select a specific model to use. (Loaded from the models downloaded in ${server.name}.)`)
-			.addDropdown(dropdown => {
-				// Add empty option for no model selection
-				dropdown.addOption('', 'Auto (server chooses)');
-
-				// Set current value from saved settings
-				const savedModel = this.plugin.settings.model || '';
-				dropdown.setValue(savedModel);
-
-				dropdown.onChange(async (value) => {
-					this.plugin.settings.model = value === '' ? undefined : value;
-					await this.plugin.saveSettings();
-				});
-
-				// Store reference to dropdown for dynamic updates
-				(this as any).modelDropdown = dropdown;
-			});
-
-		// Add refresh models button
-		modelSetting.addButton(button => button
-			.setButtonText('Refresh Models')
-			.setTooltip(`Load available models from ${server.name}`)
-			.onClick(async () => {
-				await this.loadAvailableModels();
-			}));
-
-		// Load models automatically when settings are displayed
-		// Use setTimeout to ensure the dropdown is fully initialized first
-		setTimeout(() => {
-			this.loadAvailableModels();
-		}, 0);
-
-		// System prompt setting with textarea below
-		new Setting(containerEl)
-			.setName('What personal preferences should be considered in responses?')
-			.setDesc('Customize the AI\'s personality and behavior. This system prompt will be used in all conversations.');
-
-		const systemPromptTextArea = containerEl.createEl('textarea', {
-			cls: 'local-llm-system-prompt-textarea',
-			attr: {
-				placeholder: 'e.g. "You are a helpful assistant. Please be concise and friendly. Consider that I prefer practical examples over theory."',
-				rows: '4'
-			}
-		});
-		systemPromptTextArea.value = this.plugin.settings.systemPrompt;
-
-		systemPromptTextArea.addEventListener('input', async () => {
-			this.plugin.settings.systemPrompt = systemPromptTextArea.value;
-			await this.plugin.saveSettings();
-		});
-
-		new Setting(containerEl).setName('Agent').setHeading();
-
-		new Setting(containerEl)
-			.setName('Allow editing, deleting, and moving')
-			.setDesc('Off by default: the AI can only search and read your notes. The first time it tries to create, edit, move or delete a note, it asks whether to turn this on. When on, every change still opens a dialog and only happens if you click Allow. Deleted notes go to the trash.')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.allowNoteChanges)
-				.onChange(async (value) => {
-					this.plugin.settings.allowNoteChanges = value;
-					await this.plugin.saveSettings();
-				}));
-
-		addStyledSlider(
-			new Setting(containerEl)
-				.setName('Max tool rounds')
-				.setDesc('How many rounds of searching and reading the AI may do before it has to answer.'),
+		return [
 			{
-				min: 1, max: 20, step: 1, value: this.plugin.settings.maxToolRounds,
-				onChange: async (value) => {
-					this.plugin.settings.maxToolRounds = value;
-					await this.plugin.saveSettings();
-				}
-			}
-		);
+				type: 'group',
+				items: [
+					{
+						name: 'Local server',
+						desc: 'The app that runs the AI model on this computer. Private Local AI only talks to the server at the endpoint below.',
+						render: (setting) => {
+							setting.addDropdown(dropdown => {
+								for (const choice of SERVER_CHOICES) dropdown.addOption(choice.type, choice.label);
+								dropdown.setValue(settings.serverType);
+								dropdown.onChange(async (value) => {
+									if (!isServerType(value)) return;
+									settings.serverType = value;
+									// Move to the new server's usual address, unless the user typed their own.
+									if (isPresetEndpoint(settings.apiEndpoint)) {
+										settings.apiEndpoint = serverProfile(value).defaultEndpoint;
+									}
+									// A model name from one server means nothing to another.
+									settings.model = undefined;
+									await save();
+									this.update();
+								});
+							});
+						},
+					},
+					{
+						name: 'API endpoint',
+						desc: `The OpenAI-compatible chat completions URL of ${server.name}.`,
+						render: (setting) => {
+							setting.addText(text => text
+								.setPlaceholder(server.defaultEndpoint)
+								.setValue(settings.apiEndpoint)
+								.onChange(async (value) => {
+									settings.apiEndpoint = value;
+									await save();
+								}));
+						},
+					},
+					{
+						name: 'API key',
+						desc: server.apiKeyHelp,
+						render: (setting) => {
+							setting.addText(text => text
+								.setPlaceholder('Enter API key')
+								.setValue(settings.apiKey ?? '')
+								.onChange(async (value) => {
+									const trimmed = value.trim();
+									settings.apiKey = trimmed.length > 0 ? trimmed : undefined;
+									await save();
+								}));
+						},
+					},
+					{
+						name: 'Model',
+						desc: `Select a specific model to use. (Loaded from the models downloaded in ${server.name}.)`,
+						render: (setting) => {
+							setting.addDropdown(dropdown => {
+								dropdown.addOption('', 'Auto (server chooses)');
+								dropdown.setValue(settings.model || '');
+								dropdown.onChange(async (value) => {
+									settings.model = value === '' ? undefined : value;
+									await save();
+								});
+								this.modelDropdown = dropdown;
+							});
+							setting.addButton(button => button
+								.setButtonText('Refresh models')
+								.setTooltip(`Load available models from ${server.name}`)
+								.onClick(() => void this.loadAvailableModels()));
+							void this.loadAvailableModels();
+							return () => { this.modelDropdown = null; };
+						},
+					},
+					{
+						name: 'What personal preferences should be considered in responses?',
+						desc: 'Customize the AI\'s personality and behavior. This system prompt will be used in all conversations.',
+						aliases: ['system prompt'],
+						render: (setting) => {
+							setting.settingEl.addClass('local-llm-stacked-setting');
+							setting.addTextArea(text => {
+								text.setPlaceholder('e.g. "You are a helpful assistant. Please be concise and friendly. Consider that I prefer practical examples over theory."')
+									.setValue(settings.systemPrompt)
+									.onChange(async (value) => {
+										settings.systemPrompt = value;
+										await save();
+									});
+								text.inputEl.rows = 4;
+								text.inputEl.addClass('local-llm-system-prompt-textarea');
+							});
+						},
+					},
+				],
+			},
+			{
+				type: 'group',
+				heading: 'Agent',
+				items: [
+					{
+						name: 'Allow editing, deleting, and moving',
+						desc: 'Off by default: the AI can only search and read your notes. The first time it tries to create, edit, move or delete a note, it asks whether to turn this on. When on, every change still opens a dialog and only happens if you click Allow. Deleted notes go to the trash.',
+						render: (setting) => {
+							setting.addToggle(toggle => toggle
+								.setValue(settings.allowNoteChanges)
+								.onChange(async (value) => {
+									settings.allowNoteChanges = value;
+									await save();
+								}));
+						},
+					},
+					{
+						name: 'Max tool rounds',
+						desc: 'How many rounds of searching and reading the AI may do before it has to answer.',
+						render: (setting) => {
+							setting.addSlider(slider => {
+								slider.setLimits(1, 20, 1)
+									.setValue(settings.maxToolRounds)
+									.onChange(async (value) => {
+										settings.maxToolRounds = value;
+										await save();
+									});
+								slider.sliderEl.addClass('local-llm-settings-slider');
+							});
+						},
+					},
+				],
+			},
+			{
+				type: 'group',
+				heading: 'Chat history',
+				items: [
+					{
+						name: 'Save chats',
+						desc: 'Keep your chats so you can reopen them from the History button in the chat pane. They are stored in this plugin\'s folder, not in your notes, and the newest 100 are kept. To delete them all, use Delete all at the top of the History list.',
+						render: (setting) => {
+							setting.addToggle(toggle => toggle
+								.setValue(settings.saveChatHistory)
+								.onChange(async (value) => {
+									settings.saveChatHistory = value;
+									await save();
+								}));
+						},
+					},
+					{
+						name: 'Keep chats for',
+						desc: 'Saved chats not used for this long are deleted. Also in the History list.',
+						render: (setting) => {
+							setting.addDropdown(dropdown => {
+								for (const choice of CHAT_RETENTION_CHOICES) dropdown.addOption(String(choice.days), choice.label);
+								dropdown.setValue(String(settings.chatRetentionDays ?? 0));
+								dropdown.onChange(async (value) => {
+									const removed = await this.plugin.setChatRetention(Number(value));
+									if (removed > 0) new Notice(`Deleted ${removed} saved chat${removed === 1 ? '' : 's'} older than that.`);
+								});
+							});
+						},
+					},
+				],
+			},
+			{
+				type: 'group',
+				heading: 'Prompt templates',
+				items: [
+					{
+						name: 'Saved prompts',
+						desc: `Type / in the chat box to pick one. ${templatesSummary}`,
+						render: (setting) => {
+							setting.addButton(button => button
+								.setButtonText('Manage templates')
+								.setCta()
+								.onClick(() => this.plugin.openPromptTemplates(() => this.update())));
+						},
+					},
+					{
+						name: 'Templates folder',
+						desc: 'Each template is a note in this vault folder: the note\'s name is what you type after /, and its text is the prompt. The AI doesn\'t search this folder.',
+						render: (setting) => {
+							setting.addText(text => text
+								.setPlaceholder('Prompts')
+								.setValue(settings.promptTemplatesFolder)
+								.onChange(async (value) => {
+									settings.promptTemplatesFolder = value.trim();
+									await save();
+									if (this.templatesReload !== null) window.clearTimeout(this.templatesReload);
+									this.templatesReload = window.setTimeout(() => void this.plugin.promptTemplates.load(), 500);
+								}));
+						},
+					},
+				],
+			},
+			{
+				type: 'group',
+				heading: 'Files the AI can\'t see',
+				items: [
+					{
+						name: 'Excluded folders',
+						desc: 'One folder per line. Supports vault-relative paths (e.g. clippings/_resources) or absolute vault paths.',
+						render: (setting) => {
+							setting.settingEl.addClass('local-llm-exclusion-setting');
+							setting.addTextArea(text => {
+								text.setPlaceholder('clippings/_resources\nattachments/generated')
+									.setValue((settings.excludedFolders || []).join('\n'))
+									.onChange(async (value) => {
+										settings.excludedFolders = parseMultilineList(value);
+										await save();
+									});
+								text.inputEl.rows = 4;
+								text.inputEl.addClasses(['local-llm-exclusion-textarea', 'local-llm-exclusion-textarea-large']);
+							});
+						},
+					},
+					{
+						name: 'Excluded file patterns',
+						desc: 'One pattern per line. Examples: *.json, *.csv, *.png, Daily/*.tmp',
+						render: (setting) => {
+							setting.settingEl.addClass('local-llm-exclusion-setting');
+							setting.addTextArea(text => {
+								text.setPlaceholder('*.json\n*.csv\n*.png')
+									.setValue((settings.excludedFilePatterns || []).join('\n'))
+									.onChange(async (value) => {
+										settings.excludedFilePatterns = parseMultilineList(value);
+										await save();
+									});
+								text.inputEl.rows = 3;
+								text.inputEl.addClasses(['local-llm-exclusion-textarea', 'local-llm-exclusion-textarea-compact']);
+							});
+						},
+					},
+				],
+			},
+			{
+				type: 'group',
+				heading: 'Image text',
+				items: [
+					{
+						name: 'Read text from images',
+						desc: 'Use a vision-capable model to read the text in your images once, so searches can find it. Results are cached in the plugin folder. Requires a vision model such as Gemma 4.',
+						render: (setting) => {
+							setting.addToggle(toggle => toggle
+								.setValue(settings.enableImageTextExtraction)
+								.onChange(async (value) => {
+									settings.enableImageTextExtraction = value;
+									await save();
+								}));
+						},
+					},
+					{
+						name: 'Process images now',
+						desc: `Read text from new or changed images now, and try again on images where none was found. ${imageCache ? `Text found in ${imageCache.withTextCount} of ${imageCache.count} images read so far.` : ''}`,
+						render: (setting) => {
+							setting.addButton(button => button
+								.setButtonText('Process images')
+								.setCta()
+								.onClick(async () => {
+									button.setButtonText('Processing...');
+									button.setDisabled(true);
+									try {
+										await this.plugin.processImages(false);
+									} finally {
+										button.setButtonText('Process images');
+										button.setDisabled(false);
+									}
+								}));
+						},
+					},
+				],
+			},
+			{
+				type: 'group',
+				heading: 'Support',
+				items: [
+					{
+						name: 'Test connection',
+						desc: `Check that ${server.name} answers at the endpoint above.`,
+						render: (setting) => {
+							setting.addButton(button => button
+								.setButtonText('Test connection')
+								.setCta()
+								.onClick(async () => {
+									button.setButtonText('Testing...');
+									button.setDisabled(true);
+									try {
+										await this.testConnection();
+									} finally {
+										button.setButtonText('Test connection');
+										button.setDisabled(false);
+									}
+								}));
+						},
+					},
+					{
+						name: 'Review prompt',
+						desc: 'Show the review request now. It also appears on its own after you have used the chat for a while.',
+						render: (setting) => {
+							setting.addButton(button => button
+								.setButtonText('Show review prompt')
+								.onClick(() => {
+									this.plugin.showReviewModal();
+								}));
+						},
+					},
+					{
+						name: 'Enable developer logging',
+						desc: 'Enable additional logging for debugging',
+						render: (setting) => {
+							setting.addToggle(toggle => toggle
+								.setValue(settings.enableDeveloperLogging)
+								.onChange(async (value) => {
+									settings.enableDeveloperLogging = value;
+									await save();
+								}));
+						},
+					},
+					{
+						name: 'Report a problem',
+						desc: `Private Local AI version ${manifest.version}`,
+						render: (setting) => {
+							setting.addButton(button => button
+								.setButtonText('Report a problem')
+								.onClick(() => {
+									window.open('https://github.com/gabosgab/ObsidianPrivateAI/issues/new?template=bug_report.md', '_blank');
+								}));
+						},
+					},
+				],
+			},
+		];
+	}
 
-		new Setting(containerEl).setName('Chat history').setHeading();
-
-		new Setting(containerEl)
-			.setName('Save chats')
-			.setDesc('Keep your chats so you can reopen them from the History button in the chat pane. They are stored in this plugin\'s folder, not in your notes, and the newest 100 are kept. To delete them all, use Delete all at the top of the History list.')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.saveChatHistory)
-				.onChange(async (value) => {
-					this.plugin.settings.saveChatHistory = value;
-					await this.plugin.saveSettings();
-				}));
-
-		new Setting(containerEl)
-			.setName('Keep chats for')
-			.setDesc('Saved chats not used for this long are deleted. Also in the History list.')
-			.addDropdown(dropdown => {
-				for (const choice of CHAT_RETENTION_CHOICES) dropdown.addOption(String(choice.days), choice.label);
-				dropdown.setValue(String(this.plugin.settings.chatRetentionDays ?? 0));
-				dropdown.onChange(async (value) => {
-					const removed = await this.plugin.setChatRetention(Number(value));
-					if (removed > 0) new Notice(`Deleted ${removed} saved chat${removed === 1 ? '' : 's'} older than that.`);
-				});
+	/** Checks the configured server answers, and says so in a notice. */
+	private async testConnection(): Promise<void> {
+		const settings = this.plugin.settings;
+		try {
+			const { createLLMService } = await import('./services/LLMService');
+			const llmService = createLLMService({
+				apiEndpoint: settings.apiEndpoint,
+				serverType: settings.serverType,
+				apiKey: settings.apiKey,
+				systemPrompt: settings.systemPrompt,
+				model: settings.model
 			});
-
-		this.displayPromptTemplates(containerEl);
-
-		new Setting(containerEl).setName('Files the AI can\'t see').setHeading();
-
-		const excludedFoldersSetting = new Setting(containerEl)
-			.setName('Excluded folders')
-			.setDesc('One folder per line. Supports vault-relative paths (e.g. clippings/_resources) or absolute vault paths.')
-			.addTextArea(text => text
-				.setPlaceholder('clippings/_resources\nattachments/generated')
-				.setValue((this.plugin.settings.excludedFolders || []).join('\n'))
-				.then((text) => {
-					text.inputEl.rows = 4;
-					text.inputEl.addClass('local-llm-exclusion-textarea');
-					text.inputEl.addClass('local-llm-exclusion-textarea-large');
-				})
-				.onChange(async (value) => {
-					this.plugin.settings.excludedFolders = this.parseMultilineList(value);
-					await this.plugin.saveSettings();
-				}));
-		excludedFoldersSetting.settingEl.addClass('local-llm-exclusion-setting');
-
-		const excludedFilePatternsSetting = new Setting(containerEl)
-			.setName('Excluded file patterns')
-			.setDesc('One pattern per line. Examples: *.json, *.csv, *.png, Daily/*.tmp')
-			.addTextArea(text => text
-				.setPlaceholder('*.json\n*.csv\n*.png')
-				.setValue((this.plugin.settings.excludedFilePatterns || []).join('\n'))
-				.then((text) => {
-					text.inputEl.rows = 3;
-					text.inputEl.addClass('local-llm-exclusion-textarea');
-					text.inputEl.addClass('local-llm-exclusion-textarea-compact');
-				})
-				.onChange(async (value) => {
-					this.plugin.settings.excludedFilePatterns = this.parseMultilineList(value);
-					await this.plugin.saveSettings();
-				}));
-		excludedFilePatternsSetting.settingEl.addClass('local-llm-exclusion-setting');
-
-		new Setting(containerEl).setName('Image text').setHeading();
-
-		new Setting(containerEl)
-			.setName('Read text from images')
-			.setDesc('Use a vision-capable model to read the text in your images once, so searches can find it. Results are cached in the plugin folder. Requires a vision model such as Gemma 4.')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.enableImageTextExtraction)
-				.onChange(async (value) => {
-					this.plugin.settings.enableImageTextExtraction = value;
-					await this.plugin.saveSettings();
-				}));
-
-		new Setting(containerEl)
-			.setName('Process images now')
-			.setDesc(`Read text from new or changed images now, and try again on images where none was found. ${this.plugin.agentRuntime ? `Text found in ${this.plugin.agentRuntime.imageCache.withTextCount} of ${this.plugin.agentRuntime.imageCache.count} images read so far.` : ''}`)
-			.addButton(button => button
-				.setButtonText('Process images')
-				.setCta()
-				.onClick(async () => {
-					button.setButtonText('Processing...');
-					button.setDisabled(true);
-					try {
-						await this.plugin.processImages(false);
-					} finally {
-						button.setButtonText('Process images');
-						button.setDisabled(false);
-					}
-				}));
-
-		new Setting(containerEl).setName('Support').setHeading();
-
-		new Setting(containerEl)
-			.setName('Review prompt')
-			.setDesc('Show the review request now. It also appears on its own after you have used the chat for a while.')
-			.addButton(button => button
-				.setButtonText('Show review prompt')
-				.setCta()
-				.onClick(() => {
-					this.plugin.showReviewModal();
-				}));
-
-		// Add developer logging setting
-		new Setting(containerEl)
-			.setName('Enable developer logging')
-			.setDesc('Enable additional logging for debugging')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.enableDeveloperLogging)
-				.onChange(async (value) => {
-					this.plugin.settings.enableDeveloperLogging = value;
-					await this.plugin.saveSettings();
-				}));
-
-		// Add connection test button
-		const testButton = containerEl.createEl('button', {
-			text: 'Test connection',
-			cls: 'mod-cta'
-		});
-
-		testButton.addEventListener('click', async () => {
-			testButton.setText('Testing...');
-			testButton.disabled = true;
-
-			try {
-				// Create a temporary LLM service to test
-				const { createLLMService } = await import('./services/LLMService');
-				const llmService = createLLMService({
-					apiEndpoint: this.plugin.settings.apiEndpoint,
-					serverType: this.plugin.settings.serverType,
-					apiKey: this.plugin.settings.apiKey,
-					systemPrompt: this.plugin.settings.systemPrompt,
-					model: this.plugin.settings.model
-				});
-
-				// Validate config first
-				const validation = llmService.validateConfig();
-				if (!validation.valid) {
-					throw new Error(`Configuration errors:\n${validation.errors.join('\n')}`);
-				}
-
-				// Test connection
-				const result = await llmService.testConnection();
-
-				if (result.success) {
-					new Notice('Connection successful. Your LLM server is working.');
-					testButton.setText('Test connection');
-					testButton.disabled = false;
-				} else {
-					throw new Error(result.error || 'Unknown connection error');
-				}
-			} catch (error) {
-				LoggingUtility.error('Connection test failed:', error);
-				new Notice(`Connection failed: ${error.message}`);
-				testButton.setText('Test connection');
-				testButton.disabled = false;
+			const validation = llmService.validateConfig();
+			if (!validation.valid) {
+				throw new Error(`Configuration errors:\n${validation.errors.join('\n')}`);
 			}
-		});
-
-		// Add spacing between buttons
-		containerEl.createEl('br');
-		containerEl.createEl('br');
-
-		// Add report problem button
-		const reportButton = containerEl.createEl('button', {
-			text: 'Report a problem',
-			cls: 'mod-cta'
-		});
-
-		// Add version display
-		containerEl.createEl('p', { text: `Private Local AI version ${manifest.version}` })
-
-		reportButton.addEventListener('click', () => {
-			window.open('https://github.com/gabosgab/ObsidianPrivateAI/issues/new?template=bug_report.md', '_blank');
-		});
+			const result = await llmService.testConnection();
+			if (!result.success) throw new Error(result.error || 'Unknown connection error');
+			new Notice('Connection successful. Your LLM server is working.');
+		} catch (error) {
+			LoggingUtility.error('Connection test failed:', error);
+			new Notice(`Connection failed: ${error instanceof Error ? error.message : String(error)}`);
+		}
 	}
 
 	/**
 	 * Load the models the configured server has downloaded
 	 */
 	private async loadAvailableModels(): Promise<void> {
-		const dropdown = (this as any).modelDropdown;
+		const dropdown = this.modelDropdown;
 		if (!dropdown) return;
+		const savedModel = this.plugin.settings.model || '';
 
 		try {
-			// Show loading state
-			const savedModel = this.plugin.settings.model || '';
 			dropdown.selectEl.disabled = true;
 			dropdown.selectEl.empty();
 			dropdown.selectEl.createEl('option', { value: '', text: 'Loading models...' });
 
-			// Create a temporary LLM service to fetch models
 			const { createLLMService } = await import('./services/LLMService');
 			const llmService = createLLMService({
 				apiEndpoint: this.plugin.settings.apiEndpoint,
 				serverType: this.plugin.settings.serverType,
 				apiKey: this.plugin.settings.apiKey
 			});
-
-			// Fetch available models
 			const models = await llmService.getAvailableModels();
 
-			// Clear dropdown and add default option
 			dropdown.selectEl.empty();
 			dropdown.addOption('', 'Auto (server chooses)');
-
-			// Add available models
 			if (models.length > 0) {
-				models.forEach(model => {
-					if (!model.toLowerCase().includes('embed')) {
-						dropdown.addOption(model, model);
-					}
-				});
+				for (const model of models) {
+					if (!model.toLowerCase().includes('embed')) dropdown.addOption(model, model);
+				}
 			} else {
 				dropdown.addOption('', 'No models available');
 			}
-
-			// Restore saved selection if it still exists
-			if (savedModel && models.includes(savedModel)) {
-				dropdown.setValue(savedModel);
-			} else {
-				dropdown.setValue('');
-			}
-
-			// Re-enable dropdown
+			dropdown.setValue(savedModel && models.includes(savedModel) ? savedModel : '');
 			dropdown.selectEl.disabled = false;
-
 		} catch (error) {
 			LoggingUtility.error('Failed to load available models:', error);
-
-			// Show error state
 			dropdown.selectEl.empty();
 			dropdown.addOption('', 'Auto (server chooses)');
 			dropdown.addOption('', 'Failed to load models');
-
-			// Restore saved model even in error state
-			const savedModel = this.plugin.settings.model || '';
 			dropdown.setValue(savedModel);
 			dropdown.selectEl.disabled = false;
-
-			// Show notice to user
 			const name = serverProfile(this.plugin.settings.serverType).name;
 			new Notice(`Failed to load models from ${name}. Please check your API endpoint and ensure ${name} is running.`);
 		}
 	}
+}
 
-	/** Saved prompts the chat box offers when you type "/". They are notes in a vault folder, edited in their own window. */
-	private displayPromptTemplates(containerEl: HTMLElement): void {
-		new Setting(containerEl).setName('Prompt templates').setHeading();
-		const names = this.plugin.promptTemplates.list.map(t => t.name.trim()).filter(Boolean);
-		const summary = names.length === 0
-			? 'None yet.'
-			: `${names.length} saved: ${names.slice(0, 4).map(n => '/' + n).join(', ')}${names.length > 4 ? ', …' : ''}`;
-		new Setting(containerEl)
-			.setName('Saved prompts')
-			.setDesc(`Type / in the chat box to pick one. ${summary}`)
-			.addButton(button => button
-				.setButtonText('Manage templates')
-				.setCta()
-				.onClick(() => this.plugin.openPromptTemplates(() => this.display())));
-
-		let reload: number | null = null;
-		new Setting(containerEl)
-			.setName('Templates folder')
-			.setDesc('Each template is a note in this vault folder: the note\'s name is what you type after /, and its text is the prompt. The AI doesn\'t search this folder.')
-			.addText(text => text
-				.setPlaceholder('Prompts')
-				.setValue(this.plugin.settings.promptTemplatesFolder)
-				.onChange(async (value) => {
-					this.plugin.settings.promptTemplatesFolder = value.trim();
-					await this.plugin.saveSettings();
-					if (reload !== null) window.clearTimeout(reload);
-					reload = window.setTimeout(() => void this.plugin.promptTemplates.load(), 500);
-				}));
-	}
-
-	private parseMultilineList(value: string): string[] {
-		return value
-			.split('\n')
-			.map(line => line.trim())
-			.filter(line => line.length > 0);
-	}
+function parseMultilineList(value: string): string[] {
+	return value
+		.split('\n')
+		.map(line => line.trim())
+		.filter(line => line.length > 0);
 }

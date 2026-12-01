@@ -1,5 +1,5 @@
 import { Agent, AgentMessage, AgentTool, StreamFn } from '@mariozechner/pi-agent-core';
-import type { Model } from '@mariozechner/pi-ai';
+import type { Api, Model } from '@mariozechner/pi-ai';
 import { buildSystemPrompt } from './systemPrompt';
 
 export interface PiChatSettings {
@@ -47,7 +47,7 @@ export interface PiChatAgentDeps {
 	/** Override for tests; defaults to Pi's streamSimple. */
 	streamFn?: StreamFn;
 	/** Override for tests; defaults to an OpenAI-compatible model built from settings. */
-	buildModel?: (settings: PiChatSettings, modelId: string, contextWindow: number) => Model<any>;
+	buildModel?: (settings: PiChatSettings, modelId: string, contextWindow: number) => Model<Api>;
 	now?: () => Date;
 }
 
@@ -94,7 +94,7 @@ function messageChars(m: AgentMessage): number {
 	if (!Array.isArray(content)) return 0;
 	let n = 0;
 	for (const c of content as Array<Record<string, unknown>>) {
-		for (const key of ['text', 'thinking']) if (typeof c[key] === 'string') n += (c[key] as string).length;
+		for (const key of ['text', 'thinking']) if (typeof c[key] === 'string') n += (c[key]).length;
 		if (c.arguments) n += JSON.stringify(c.arguments).length;
 	}
 	return n;
@@ -234,7 +234,8 @@ export class PiChatAgent {
 					emit({ type: 'tool_start', id: event.toolCallId, name: event.toolName, args: event.args });
 					break;
 				case 'tool_execution_end': {
-					const content = (event.result?.content ?? []) as Array<{ type: string; text?: string }>;
+					const result = event.result as { content?: Array<{ type: string; text?: string }> } | undefined;
+					const content = result?.content ?? [];
 					const resultText = content.map((c) => c.text ?? '').join('\n');
 					emit({ type: 'tool_end', id: event.toolCallId, name: event.toolName, isError: event.isError, resultText });
 					break;

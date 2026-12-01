@@ -24,7 +24,7 @@ class ConfirmChangeModal extends Modal {
 
 		// Text is set with createEl/text, never innerHTML, so note content can't inject markup.
 		const preview = (label: string, text: string) => {
-			contentEl.createEl('div', { cls: 'local-llm-confirm-change-label', text: label });
+			contentEl.createDiv({ cls: 'local-llm-confirm-change-label', text: label });
 			contentEl.createEl('pre', { cls: 'local-llm-confirm-change-preview', text: clip(text) });
 		};
 		if (request.action === 'create') preview('Content', request.content ?? '');

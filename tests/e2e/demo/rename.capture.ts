@@ -3,7 +3,7 @@ import * as path from "node:path";
 import { startFake, toolResults, type FakeServer } from "./fakeServer";
 import * as k from "./kit";
 
-const OUT = path.resolve(__dirname, "..", "..", "demo-out");
+const OUT = path.resolve(__dirname, "..", "..", "..", "demo-out");
 const NOTE = "Home/Water Heater Replacement.md";
 
 function reply(body: any) {
