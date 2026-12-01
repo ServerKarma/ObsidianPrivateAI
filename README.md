@@ -8,7 +8,7 @@
 
 **Chat with your Obsidian notes using an AI that runs on your own computer. Your notes never leave it.**
 
-Your journal, your health notes, your finances, the things you only ever wrote down for yourself: those are the notes an AI could help with most, and the ones you'd least want to send to someone else's servers. Private AI lets you ask about them anyway, because the model runs locally in [LM Studio](https://lmstudio.ai/) and nothing is sent to the cloud.
+Your journal, your health notes, your finances, the things you only ever wrote down for yourself: those are the notes an AI could help with most, and the ones you'd least want to send to someone else's servers. Private AI lets you ask about them anyway, because the model runs locally in [LM Studio](https://lmstudio.ai/), [Ollama](https://ollama.com/), [llama.cpp](https://github.com/ggml-org/llama.cpp) or [Jan](https://jan.ai/), and nothing is sent to the cloud.
 
 * ✅ **Local AI.** The model runs on your hardware. No cloud service, no account, no subscription.
 * ✅ **Your notes stay on your device.** The plugin talks to one place only: the local AI server you set up.
@@ -30,7 +30,7 @@ Ask in plain language. The AI looks through your notes itself, answers, and show
 
 Privacy is the point of this plugin, so here is exactly what it does and doesn't do.
 
-- **One connection, and you choose it.** The plugin only connects to the address in its **API endpoint** setting. By default that is LM Studio on the same computer (`http://localhost:1234`). It doesn't call any other service.
+- **One connection, and you choose it.** The plugin only connects to the address in its **API endpoint** setting. By default that is LM Studio on the same computer (`http://localhost:1234`); picking Ollama, llama.cpp or Jan under **Local server** switches it to that app's address on the same computer. It doesn't call any other service.
 - **No cloud AI.** There is no built-in OpenAI, Anthropic, Google or other hosted model, and no API key to one.
 - **Nothing is collected.** No analytics, usage statistics, crash reports or tracking of any kind.
 - **No way in from outside.** The tools the AI uses to search and read your vault live inside the plugin and are used only by the chat. They open no network port, so no other app can reach your notes through them.
@@ -46,18 +46,29 @@ Two things are in your hands:
 
 ## Getting started
 
-You need Obsidian on a Mac or Windows computer, and [LM Studio](https://lmstudio.ai/) to run the model.
+You need Obsidian on a Mac or Windows computer, and a local AI server to run the model: [LM Studio](https://lmstudio.ai/), [Ollama](https://ollama.com/), [llama.cpp](https://github.com/ggml-org/llama.cpp) or [Jan](https://jan.ai/).
 
 1. In Obsidian, go to **Settings > Community plugins > Browse**, search for `Private AI`, then click **Install** and **Enable**.
-2. Install LM Studio, download a model, and start its local server.
-3. Open the Private AI chat and ask something.
+2. Install your local AI server, download a model, and start it.
+3. In the Private AI settings, pick your **Local server**. The API endpoint is filled in for you.
+4. Open the Private AI chat and ask something.
+
+| Server | Default endpoint | Notes |
+| --- | --- | --- |
+| LM Studio | `http://localhost:1234/v1/chat/completions` | Turn on the server in the Developer tab and enable CORS. Private AI loads a model for you if none is loaded. |
+| Ollama | `http://localhost:11434/v1/chat/completions` | Works out of the box. Download a model with `ollama pull gemma4:e4b`. Ollama's default context on machines with under 24 GB of VRAM is 4k tokens, which is tight for the agent: raise **Context length** in the Ollama app settings, or set `OLLAMA_CONTEXT_LENGTH`, to 32k or more. |
+| llama.cpp | `http://localhost:8080/v1/chat/completions` | Start `llama-server` with `--jinja` so the model can call tools, and `-c 32768` or more. |
+| Jan | `http://localhost:1337/v1/chat/completions` | Start the Local API Server in Jan's settings with CORS on. If you set an API key there, enter it in Private AI too. |
+| Other | your server's `/v1/chat/completions` | Any OpenAI-compatible server with tool calling. |
+
+Private AI reads which models are downloaded, which one is loaded, whether it can use tools and images, and its context length from LM Studio, Ollama and llama.cpp. For other servers it uses the model you pick and assumes an 8k context.
 
 Pick a model that supports tool use and, to read text in images, vision. These run on an Apple-silicon MacBook (M1 or later):
 
 - **Gemma 4 E4B** (recommended) for 16 GB of memory or more
 - **Gemma 4 E2B** for 8 GB of memory, such as a base MacBook Air M1
 
-If no model is loaded when you send a message, Private AI picks the smallest downloaded model that can use tools and LM Studio loads it. If the server isn't running or the model can't use tools, the chat tells you what to do.
+If no model is loaded when you send a message, Private AI picks the smallest downloaded model that can use tools, and LM Studio or Ollama loads it. On Ollama these are `gemma4:e4b` and `gemma4:e2b`. If the server isn't running or the model can't use tools, the chat tells you what to do.
 
 ## How it looks
 
@@ -79,7 +90,7 @@ Changes to your vault always wait for you. The dialog shows exactly what will be
 - **Chat history**: Reopen earlier chats from the History button and pick up where you left off.
 - **Prompt templates**: Save prompts you use often as notes in a `Prompts` folder, then type `/` in the chat box to pick one. Manage them from a window in settings, or edit them like any other note.
 - **Your preferences**: Tell the AI how you'd like it to respond, once, in settings.
-- **Easy model swapping**: Choose any model you've downloaded in LM Studio.
+- **Easy model swapping**: Choose any model you've downloaded in LM Studio, Ollama or Jan.
 
 ![Easy and powerful configuration](img/config.png)
 
@@ -91,14 +102,14 @@ Everything inside the box runs on your computer.
 
 ```
 ┌ your computer ─────────────────────────────────────────────────────────────┐
-│ Chat view ──► Pi agent loop (pi-agent-core + pi-ai) ──► LM Studio (local)   │
+│ Chat view ──► Pi agent loop (pi-agent-core + pi-ai) ──► local AI server     │
 │                   │                                                         │
 │                   ▼  tool calls over MCP (in-process only, no network port) │
 │           Built-in MCP server ──► vault tools ──► BM25 + grep over notes    │
 └─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- The agent loop is the open-source [Pi](https://github.com/badlogic/pi-mono) harness. It talks to LM Studio over its OpenAI-compatible API.
+- The agent loop is the open-source [Pi](https://github.com/badlogic/pi-mono) harness. It talks to LM Studio, Ollama, llama.cpp or Jan over their OpenAI-compatible API.
 - The AI finds notes with BM25 ranked search plus grep over the files on disk, so there's no embedding model to load and no index to rebuild.
 - The vault tools live in an MCP server inside the plugin. It runs in-process and is used only by the chat.
 
@@ -136,6 +147,9 @@ All development dependencies are used under their respective open-source license
 ### Third-Party Services
 This plugin integrates with local LLM services but does not include any of their code:
 - **[LM Studio](https://lmstudio.ai/)** - Proprietary - Local LLM interface
+- **[Ollama](https://ollama.com/)** - MIT License - Local LLM server
+- **[llama.cpp](https://github.com/ggml-org/llama.cpp)** - MIT License - Local LLM server
+- **[Jan](https://jan.ai/)** - Open source - Local LLM interface
 
 ### License
 
