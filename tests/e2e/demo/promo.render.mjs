@@ -1,6 +1,6 @@
 // Cuts the raw promo recording into the 15 second README demo.
-//   1. DEMO=promo xvfb-run -a -s "-screen 0 1280x720x24" npx wdio run e2e/demo/wdio.demo.conf.mts
-//   2. node e2e/demo/promo.render.mjs
+//   1. DEMO=promo xvfb-run -a -s "-screen 0 1280x720x24" npx wdio run tests/e2e/demo/wdio.demo.conf.mts
+//   2. node tests/e2e/demo/promo.render.mjs
 // Step 1 records the real plugin in real Obsidian (scripted model) to demo-out/promo-raw.mp4
 // and writes demo-out/marks.json. Step 2 adds the title cards and captions with ffmpeg and
 // writes demo-out/promo.mp4 and img/readme/private-ai.gif. Needs ffmpeg and Playwright's Chromium.
@@ -10,7 +10,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(here, "..", "..");
+const root = path.resolve(here, "..", "..", "..");
 const out = path.join(root, "demo-out");
 const raw = path.join(out, "promo-raw.mp4");
 const run = (cmd, args) => execFileSync(cmd, args, { stdio: ["ignore", "pipe", "inherit"] }).toString();

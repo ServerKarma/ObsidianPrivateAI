@@ -27,7 +27,7 @@ describe('LoggingUtility', () => {
 
 	describe('log', () => {
 		it('should not log if plugin is not ready', () => {
-			const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+			const spy = vi.spyOn(console, 'debug').mockImplementation(() => {});
 			LoggingUtility.log('test message');
 			expect(spy).not.toHaveBeenCalled();
 		});
@@ -35,7 +35,7 @@ describe('LoggingUtility', () => {
 		it('should not log if developer logging is disabled', () => {
 			LoggingUtility.initialize();
 			LoggingUtility.setDeveloperLoggingEnabled(false);
-			const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+			const spy = vi.spyOn(console, 'debug').mockImplementation(() => {});
 			LoggingUtility.log('test message');
 			expect(spy).not.toHaveBeenCalled();
 		});
@@ -43,7 +43,7 @@ describe('LoggingUtility', () => {
 		it('should log if plugin is ready and developer logging is enabled', () => {
 			LoggingUtility.initialize();
 			LoggingUtility.setDeveloperLoggingEnabled(true);
-			const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+			const spy = vi.spyOn(console, 'debug').mockImplementation(() => {});
 			LoggingUtility.log('test message', { data: 123 });
 			expect(spy).toHaveBeenCalledWith('test message', { data: 123 });
 		});

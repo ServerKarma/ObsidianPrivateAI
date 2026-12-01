@@ -35,15 +35,15 @@ export class PromptTemplatesModal extends Modal {
 		const { contentEl } = this;
 		contentEl.empty();
 		const intro = contentEl.createEl('p', { cls: 'local-llm-templates-intro' });
-		intro.createEl('span', { text: 'Type / in the chat box to pick one of these. Each template is a note in ' });
+		intro.createSpan({ text: 'Type / in the chat box to pick one of these. Each template is a note in ' });
 		intro.createEl('code', { cls: 'local-llm-templates-folder', text: this.store.location });
-		intro.createEl('span', { text: ' in your vault, so you can also edit it like any other note.' });
-		const body = contentEl.createEl('div', { cls: 'local-llm-templates-body' });
-		const side = body.createEl('div', { cls: 'local-llm-templates-side' });
-		this.listEl = side.createEl('div', { cls: 'local-llm-templates-list', attr: { role: 'listbox', 'aria-label': 'Templates' } });
+		intro.createSpan({ text: ' in your vault, so you can also edit it like any other note.' });
+		const body = contentEl.createDiv({ cls: 'local-llm-templates-body' });
+		const side = body.createDiv({ cls: 'local-llm-templates-side' });
+		this.listEl = side.createDiv({ cls: 'local-llm-templates-list', attr: { role: 'listbox', 'aria-label': 'Templates' } });
 		const addButton = side.createEl('button', { cls: 'local-llm-templates-add', text: 'New template' });
 		addButton.addEventListener('click', () => this.add());
-		this.editorEl = body.createEl('div', { cls: 'local-llm-templates-editor' });
+		this.editorEl = body.createDiv({ cls: 'local-llm-templates-editor' });
 		this.unsubscribe = this.store.onChange(() => {
 			// Notes changed outside the window (or a write finished): refresh the list, and the
 			// editor too if its template went away.
@@ -112,18 +112,18 @@ export class PromptTemplatesModal extends Modal {
 		this.listEl.empty();
 		const templates = this.store.list;
 		if (templates.length === 0) {
-			this.listEl.createEl('div', { cls: 'local-llm-templates-empty', text: 'No templates yet.' });
+			this.listEl.createDiv({ cls: 'local-llm-templates-empty', text: 'No templates yet.' });
 			return;
 		}
 		for (const template of templates) {
 			const isSelected = template === this.selected;
-			const item = this.listEl.createEl('div', {
+			const item = this.listEl.createDiv({
 				cls: 'local-llm-templates-item' + (isSelected ? ' is-selected' : ''),
 				attr: { role: 'option', 'aria-selected': String(isSelected), tabindex: '0' },
 			});
 			const name = this.drafts.get(template) ?? template.name;
-			item.createEl('div', { cls: 'local-llm-templates-item-name', text: name ? `/${name}` : 'Untitled' });
-			item.createEl('div', {
+			item.createDiv({ cls: 'local-llm-templates-item-name', text: name ? `/${name}` : 'Untitled' });
+			item.createDiv({
 				cls: 'local-llm-templates-item-preview',
 				text: template.description || previewPrompt(template.prompt, 48) || 'No text yet',
 			});
@@ -145,7 +145,7 @@ export class PromptTemplatesModal extends Modal {
 		this.editorEl.empty();
 		const template = this.selected;
 		if (!template) {
-			this.editorEl.createEl('div', {
+			this.editorEl.createDiv({
 				cls: 'local-llm-templates-placeholder',
 				text: 'Click New template to save a prompt you use often, such as "Summarize this note in five bullet points."',
 			});
@@ -153,14 +153,14 @@ export class PromptTemplatesModal extends Modal {
 		}
 
 		this.editorEl.createEl('label', { cls: 'local-llm-templates-label', text: 'Name', attr: { for: 'local-llm-template-name' } });
-		const nameRow = this.editorEl.createEl('div', { cls: 'local-llm-templates-name-row' });
-		nameRow.createEl('span', { cls: 'local-llm-templates-slash', text: '/' });
+		const nameRow = this.editorEl.createDiv({ cls: 'local-llm-templates-name-row' });
+		nameRow.createSpan({ cls: 'local-llm-templates-slash', text: '/' });
 		const nameInput = nameRow.createEl('input', {
 			cls: 'local-llm-templates-name',
 			attr: { id: 'local-llm-template-name', type: 'text', placeholder: 'summarize', spellcheck: 'false' },
 		});
 		nameInput.value = template.name;
-		const status = this.editorEl.createEl('div', { cls: 'local-llm-templates-warning' });
+		const status = this.editorEl.createDiv({ cls: 'local-llm-templates-warning' });
 		if (!template.name) status.setText('Give it a name to save it.');
 
 		const save = async () => {
@@ -203,21 +203,21 @@ export class PromptTemplatesModal extends Modal {
 			this.schedule(template, save);
 		});
 
-		const footer = this.editorEl.createEl('div', { cls: 'local-llm-templates-footer' });
-		footer.createEl('span', { cls: 'local-llm-templates-saved', text: 'Saved as you type.' });
-		const buttons = footer.createEl('div', { cls: 'local-llm-templates-buttons' });
+		const footer = this.editorEl.createDiv({ cls: 'local-llm-templates-footer' });
+		footer.createSpan({ cls: 'local-llm-templates-saved', text: 'Saved as you type.' });
+		const buttons = footer.createDiv({ cls: 'local-llm-templates-buttons' });
 		if (this.store.open) {
 			const openButton = buttons.createEl('button', { cls: 'local-llm-templates-open', text: 'Open as note' });
-			openButton.addEventListener('click', async () => {
+			openButton.addEventListener('click', () => { void (async () => {
 				await this.flush();
 				if (!template.path) return;
 				this.close();
 				await this.store.open?.(template);
-			});
+			})(); });
 		}
 		const del = buttons.createEl('button', { cls: 'mod-warning local-llm-templates-delete', attr: { 'aria-label': 'Delete template' } });
-		setIcon(del.createEl('span'), 'trash');
-		del.createEl('span', { text: 'Delete' });
+		setIcon(del.createSpan(), 'trash');
+		del.createSpan({ text: 'Delete' });
 		del.addEventListener('click', () => void this.remove(template));
 	}
 }

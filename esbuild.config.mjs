@@ -1,8 +1,6 @@
 import esbuild from "esbuild";
 import process from "process";
-import builtins from "builtin-modules";
-import fs from "fs";
-import path from "path";
+import { builtinModules as builtins } from "node:module";
 
 const banner =
 	`/*
@@ -31,6 +29,52 @@ export const streamAnthropic = fail, streamSimpleAnthropic = fail, streamAzureOp
 streamGoogle = fail, streamSimpleGoogle = fail, streamGoogleVertex = fail, streamSimpleGoogleVertex = fail, streamMistral = fail, streamSimpleMistral = fail,
 streamOpenAICodexResponses = fail, streamSimpleOpenAICodexResponses = fail, streamOpenAIResponses = fail, streamSimpleOpenAIResponses = fail;`,
 			loader: 'js'
+		}));
+	}
+};
+
+// Nothing the plugin uses should read the computer's environment or files outside the vault.
+// pi-ai's env-api-keys module looks up cloud API keys in environment variables and probes
+// ~/.config/gcloud and /proc/self/environ with node:fs; the OpenAI SDK reads OPENAI_BASE_URL,
+// OPENAI_API_KEY and others. The plugin always passes its own server address and key, so both
+// lookups are replaced with versions that find nothing. That also means an environment variable
+// can never point the chat at a different server than the one in the plugin's settings.
+const noEnvironmentLookups = {
+	name: 'no-environment-lookups',
+	setup(build) {
+		build.onResolve({ filter: /(^|\/)env-api-keys\.js$/ }, (args) => {
+			if (!args.importer.replace(/\\/g, '/').includes('@mariozechner/pi-ai/dist/')) return undefined;
+			return { path: 'pi-env-api-keys', namespace: 'no-env-stub' };
+		});
+		build.onResolve({ filter: /(^|\/)utils\/env\.m?js$/ }, (args) => {
+			if (!args.importer.replace(/\\/g, '/').includes('/node_modules/openai/')) return undefined;
+			return { path: 'openai-env', namespace: 'no-env-stub' };
+		});
+		build.onLoad({ filter: /^pi-env-api-keys$/, namespace: 'no-env-stub' }, () => ({
+			contents: 'export const findEnvKeys = () => undefined; export const getEnvApiKey = () => undefined;',
+			loader: 'js'
+		}));
+		build.onLoad({ filter: /^openai-env$/, namespace: 'no-env-stub' }, () => ({
+			contents: 'export const readEnv = () => undefined;',
+			loader: 'js'
+		}));
+	}
+};
+
+// The MCP SDK validates JSON schemas with Ajv by default, which compiles each schema into code
+// with new Function(). The SDK's own CfWorker validator checks schemas without generating code,
+// so the bundle has no eval-style code at all.
+const noCodegenSchemaValidator = {
+	name: 'no-codegen-schema-validator',
+	setup(build) {
+		build.onResolve({ filter: /\/validation\/ajv-provider\.js$/ }, (args) => {
+			if (!args.importer.replace(/\\/g, '/').includes('@modelcontextprotocol/sdk/')) return undefined;
+			return { path: 'mcp-schema-validator', namespace: 'mcp-validator-stub'};
+		});
+		build.onLoad({ filter: /.*/, namespace: 'mcp-validator-stub' }, () => ({
+			contents: "export { CfWorkerJsonSchemaValidator as AjvJsonSchemaValidator } from '@modelcontextprotocol/sdk/validation/cfworker';",
+			loader: 'js',
+			resolveDir: process.cwd()
 		}));
 	}
 };
@@ -67,7 +111,12 @@ const buildOptions = {
 	loader: {
 		".wasm": "binary",
 	},
-	plugins: [stubUnusedPiProviders],
+	// Any other environment lookup left in bundled libraries (OpenAI key fallbacks, cache
+	// settings) sees an empty environment.
+	define: {
+		'process.env': '{}',
+	},
+	plugins: [stubUnusedPiProviders, noEnvironmentLookups, noCodegenSchemaValidator],
 };
 
 if (!prod) {

@@ -75,7 +75,7 @@ function bool(args: Record<string, unknown>, key: string): boolean {
 function schema(properties: Record<string, unknown>): VaultToolDefinition['inputSchema'] {
 	// JSON round-trip drops TypeBox's symbol metadata so the schema is plain JSON Schema.
 	// TypeBox marks every non-Optional property as required.
-	return JSON.parse(JSON.stringify(Type.Object(properties as Parameters<typeof Type.Object>[0])));
+	return JSON.parse(JSON.stringify(Type.Object(properties as Parameters<typeof Type.Object>[0]))) as VaultToolDefinition['inputSchema'];
 }
 
 function describeFile(f: VaultFileInfo): string {
@@ -100,7 +100,7 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 	const { vault, search, confirm } = ctx;
 
 	const requireApproval = async (request: ChangeRequest): Promise<void> => {
-		let approved = false;
+		let approved: boolean;
 		try {
 			approved = await confirm(request);
 		} catch {
@@ -339,7 +339,7 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 			readOnly: false,
 			async run(args) {
 				const content = str(args, 'content');
-				let existing: VaultFileInfo | null = null;
+				let existing: VaultFileInfo | null;
 				try {
 					existing = resolveNote(str(args, 'path'));
 				} catch {

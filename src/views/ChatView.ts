@@ -119,10 +119,10 @@ export class ChatView extends ItemView {
 		container.addClass('local-llm-full-height');
 
 		// Header: chat controls only (the pane's tab already names the view)
-		const header = container.createEl('div', { cls: 'local-llm-chat-header' });
+		const header = container.createDiv({ cls: 'local-llm-chat-header' });
 
 		// Create button container for header buttons
-		const headerButtons = header.createEl('div', { cls: 'local-llm-header-buttons' });
+		const headerButtons = header.createDiv({ cls: 'local-llm-header-buttons' });
 
 		// Create settings button
 		const settingsButton = headerButtons.createEl('button', {
@@ -145,9 +145,7 @@ export class ChatView extends ItemView {
 			text: 'History',
 			attr: { 'aria-label': 'Show saved chats', 'type': 'button' }
 		});
-		historyButton.addEventListener('click', async () => {
-			await this.toggleHistory();
-		});
+		historyButton.addEventListener('click', () => void this.toggleHistory());
 
 		// New chat sits on the right
 		const newChatButton = headerButtons.createEl('button', {
@@ -155,25 +153,23 @@ export class ChatView extends ItemView {
 			text: 'New Chat',
 			attr: { 'aria-label': 'Start new chat', 'type': 'button' }
 		});
-		newChatButton.addEventListener('click', async () => {
-			await this.startNewChat();
-		});
+		newChatButton.addEventListener('click', () => void this.startNewChat());
 
 		// Create main chat container with flexbox layout
-		const chatContainer = container.createEl('div', { cls: 'local-llm-chat-container' });
+		const chatContainer = container.createDiv({ cls: 'local-llm-chat-container' });
 
 		// Create message container (scrollable area)
-		this.messageContainer = chatContainer.createEl('div', {
+		this.messageContainer = chatContainer.createDiv({
 			cls: 'local-llm-messages'
 		});
 
 		// Saved chats, shown in place of the messages when History is open
-		this.historyPanel = chatContainer.createEl('div', {
+		this.historyPanel = chatContainer.createDiv({
 			cls: 'local-llm-history local-llm-history-hidden'
 		});
 
 		// Create input container (fixed at bottom)
-		this.inputContainer = chatContainer.createEl('div', {
+		this.inputContainer = chatContainer.createDiv({
 			cls: 'local-llm-input-container'
 		});
 
@@ -206,12 +202,12 @@ export class ChatView extends ItemView {
 		this.inputElement.addEventListener('keydown', (e) => {
 			if (e.key === 'Enter' && !e.shiftKey) {
 				e.preventDefault();
-				this.sendMessage();
+				void this.sendMessage();
 			}
 		});
 
 		this.sendButton.addEventListener('click', () => {
-			this.sendMessage();
+			void this.sendMessage();
 		});
 
 		this.stopButton.addEventListener('click', () => {
@@ -378,7 +374,7 @@ export class ChatView extends ItemView {
 			closeThinking();
 			await renderChain;
 			finish();
-			if (error?.name === 'AbortError') {
+			if (error instanceof Error && error.name === 'AbortError') {
 				const streamingMessage = this.messages.find(m => m.isStreaming);
 				if (streamingMessage) {
 					streamingMessage.isStreaming = false;
@@ -386,7 +382,7 @@ export class ChatView extends ItemView {
 				}
 				this.saveChat();
 			} else {
-				this.handleStreamingError(assistantMessage.id, error);
+				this.handleStreamingError(assistantMessage.id, error instanceof Error ? error : new Error(String(error)));
 			}
 		}
 	}
@@ -411,14 +407,16 @@ export class ChatView extends ItemView {
 	private resizeInput(): void {
 		const el = this.inputElement;
 		if (!el) return;
-		el.style.height = 'auto';
+		// Measure at natural height, then set the height through a CSS variable (styles.css).
+		el.addClass('local-llm-input-measuring');
 		const style = getComputedStyle(el);
 		const borders = (parseFloat(style.borderTopWidth) || 0) + (parseFloat(style.borderBottomWidth) || 0);
 		const maxHeight = parseFloat(style.maxHeight);
 		const wanted = el.scrollHeight + borders;
+		el.removeClass('local-llm-input-measuring');
 		const capped = Number.isFinite(maxHeight) && wanted > maxHeight;
-		el.style.height = `${capped ? maxHeight : wanted}px`;
-		el.style.overflowY = capped ? 'auto' : 'hidden';
+		el.setCssProps({ '--local-llm-input-height': `${capped ? maxHeight : wanted}px` });
+		el.toggleClass('local-llm-input-capped', capped);
 	}
 
 	/** Empty the input and shrink it back to one line. */
@@ -500,7 +498,7 @@ export class ChatView extends ItemView {
 					break;
 				}
 
-				const contentEl = messageElement.querySelector('.local-llm-message-content') as HTMLElement | null;
+				const contentEl = messageElement.querySelector<HTMLElement>('.local-llm-message-content');
 				if (!contentEl) {
 					break;
 				}
@@ -675,9 +673,9 @@ export class ChatView extends ItemView {
 	}
 
 	private async renderAssistantResponse(contentEl: HTMLElement, message: ChatMessage): Promise<void> {
-		let responseEl = contentEl.querySelector('.local-llm-assistant-response') as HTMLElement | null;
+		let responseEl = contentEl.querySelector<HTMLElement>('.local-llm-assistant-response');
 		if (!responseEl) {
-			responseEl = contentEl.createEl('div', {
+			responseEl = contentEl.createDiv({
 				cls: 'local-llm-assistant-response'
 			});
 		}
@@ -692,13 +690,13 @@ export class ChatView extends ItemView {
 		);
 
 		if (message.isStreaming) {
-			responseEl.createEl('span', {
+			responseEl.createSpan({
 				cls: 'streaming-cursor',
 				text: '▋'
 			});
 		}
 
-		const thinkingContainer = contentEl.querySelector('.local-llm-thinking-container') as HTMLElement | null;
+		const thinkingContainer = contentEl.querySelector<HTMLElement>('.local-llm-thinking-container');
 		if (thinkingContainer && responseEl.nextSibling !== thinkingContainer) {
 			contentEl.insertBefore(responseEl, thinkingContainer);
 		}
@@ -724,42 +722,42 @@ export class ChatView extends ItemView {
 	}
 
 	private getOrCreateThinkingPanelElements(contentEl: HTMLElement, messageId: string): ThinkingPanelElements {
-		let containerEl = contentEl.querySelector('.local-llm-thinking-container') as HTMLElement | null;
+		let containerEl = contentEl.querySelector<HTMLElement>('.local-llm-thinking-container');
 		if (!containerEl) {
-			containerEl = contentEl.createEl('div', {
+			containerEl = contentEl.createDiv({
 				cls: 'local-llm-thinking-container'
 			});
 		}
 
-		let summaryRow = containerEl.querySelector('.local-llm-thinking-summary') as HTMLElement | null;
+		let summaryRow = containerEl.querySelector<HTMLElement>('.local-llm-thinking-summary');
 		if (!summaryRow) {
-			summaryRow = containerEl.createEl('div', {
+			summaryRow = containerEl.createDiv({
 				cls: 'local-llm-thinking-summary'
 			});
 		}
 
-		let statusEl = summaryRow.querySelector('.local-llm-thinking-status') as HTMLElement | null;
+		let statusEl = summaryRow.querySelector<HTMLElement>('.local-llm-thinking-status');
 		if (!statusEl) {
-			statusEl = summaryRow.createEl('span', {
+			statusEl = summaryRow.createSpan({
 				cls: 'local-llm-thinking-status'
 			});
 		}
 
-		let summaryControls = summaryRow.querySelector('.local-llm-thinking-controls') as HTMLElement | null;
+		let summaryControls = summaryRow.querySelector<HTMLElement>('.local-llm-thinking-controls');
 		if (!summaryControls) {
-			summaryControls = summaryRow.createEl('div', {
+			summaryControls = summaryRow.createDiv({
 				cls: 'local-llm-thinking-controls'
 			});
 		}
 
-		let metaEl = summaryControls.querySelector('.local-llm-thinking-meta') as HTMLElement | null;
+		let metaEl = summaryControls.querySelector<HTMLElement>('.local-llm-thinking-meta');
 		if (!metaEl) {
-			metaEl = summaryControls.createEl('span', {
+			metaEl = summaryControls.createSpan({
 				cls: 'local-llm-thinking-meta'
 			});
 		}
 
-		let toggleButton = summaryControls.querySelector('.local-llm-thinking-toggle') as HTMLButtonElement | null;
+		let toggleButton = summaryControls.querySelector<HTMLButtonElement>('.local-llm-thinking-toggle');
 		if (!toggleButton) {
 			toggleButton = summaryControls.createEl('button', {
 				cls: 'local-llm-thinking-toggle',
@@ -767,9 +765,9 @@ export class ChatView extends ItemView {
 			});
 		}
 
-		let previewEl = containerEl.querySelector('.local-llm-thinking-preview-markdown') as HTMLElement | null;
+		let previewEl = containerEl.querySelector<HTMLElement>('.local-llm-thinking-preview-markdown');
 		if (!previewEl) {
-			previewEl = containerEl.createEl('div', {
+			previewEl = containerEl.createDiv({
 				cls: 'local-llm-thinking-preview-markdown'
 			});
 		}
@@ -792,7 +790,7 @@ export class ChatView extends ItemView {
 				}
 
 				const state = this.getOrCreateThinkingViewState(message);
-				state.stickToBottom = this.isThinkingPreviewNearBottom(previewEl as HTMLElement);
+				state.stickToBottom = this.isThinkingPreviewNearBottom(previewEl);
 			});
 		}
 
@@ -822,8 +820,8 @@ export class ChatView extends ItemView {
 		const state = this.getOrCreateThinkingViewState(message);
 		state.expanded = !state.expanded;
 
-		const messageElement = this.messageContainer.querySelector(`[data-message-id="${messageId}"]`) as HTMLElement | null;
-		const contentEl = messageElement?.querySelector('.local-llm-message-content') as HTMLElement | null;
+		const messageElement = this.messageContainer.querySelector<HTMLElement>(`[data-message-id="${messageId}"]`);
+		const contentEl = messageElement?.querySelector<HTMLElement>('.local-llm-message-content');
 		if (!contentEl) {
 			return;
 		}
@@ -841,7 +839,7 @@ export class ChatView extends ItemView {
 		const streamState = this.streamingThinkingState.get(message.id);
 		const isThinkingActive = !!message.isStreaming && !!streamState?.inThinkBlock;
 		if (blocks.length === 0 && !isThinkingActive) {
-			const existingContainer = contentEl.querySelector('.local-llm-thinking-container') as HTMLElement | null;
+			const existingContainer = contentEl.querySelector<HTMLElement>('.local-llm-thinking-container');
 			if (existingContainer) {
 				existingContainer.remove();
 			}
@@ -865,7 +863,7 @@ export class ChatView extends ItemView {
 
 		panel.previewEl.empty();
 		for (const line of thinkingLines) {
-			const lineEl = panel.previewEl.createEl('div', {
+			const lineEl = panel.previewEl.createDiv({
 				cls: 'local-llm-thinking-preview-line'
 			});
 			await MarkdownRenderer.render(
@@ -926,7 +924,7 @@ export class ChatView extends ItemView {
 			if (messageElement) {
 				messageElement.remove();
 			}
-			this.renderMessage(message);
+			void this.renderMessage(message);
 		}
 		LoggingUtility.error('Error calling local LLM:', error);
 	}
@@ -949,16 +947,16 @@ export class ChatView extends ItemView {
 	}
 
 	private async renderMessage(message: ChatMessage) {
-		const messageEl = this.messageContainer.createEl('div', {
+		const messageEl = this.messageContainer.createDiv({
 			cls: `local-llm-message local-llm-message-${message.role}`,
 			attr: { 'data-message-id': message.id }
 		});
 
 		// Only the user's messages sit in a bubble; assistant replies are inline text.
 		const contentParent = message.role === 'user'
-			? messageEl.createEl('div', { cls: 'local-llm-message-bubble' })
+			? messageEl.createDiv({ cls: 'local-llm-message-bubble' })
 			: messageEl;
-		const contentEl = contentParent.createEl('div', {
+		const contentEl = contentParent.createDiv({
 			cls: 'local-llm-message-content'
 		});
 
@@ -974,7 +972,7 @@ export class ChatView extends ItemView {
 					attr: { 'aria-label': 'Test connection to LLM server', 'type': 'button' }
 				});
 
-				refreshButton.addEventListener('click', async () => {
+				refreshButton.addEventListener('click', () => { void (async () => {
 					// Show loading state
 					refreshButton.textContent = '🔄 Testing...';
 					refreshButton.disabled = true;
@@ -1003,7 +1001,7 @@ export class ChatView extends ItemView {
 						refreshButton.textContent = '🔄 Test connection';
 						refreshButton.disabled = false;
 					}
-				});
+				})(); });
 			}
 		} else {
 			// Plain text for user messages
@@ -1014,16 +1012,16 @@ export class ChatView extends ItemView {
 		if (message.role === 'assistant' && message.usedNotes && message.usedNotes.length > 0) {
 			const deduplicatedNotes = this.deduplicateNotesByPath(message.usedNotes);
 
-			const notesInfoEl = messageEl.createEl('div', {
+			const notesInfoEl = messageEl.createDiv({
 				cls: 'local-llm-used-notes'
 			});
 
-			const notesHeader = notesInfoEl.createEl('div', {
+			const notesHeader = notesInfoEl.createDiv({
 				cls: 'local-llm-used-notes-header'
 			});
 
 			// Create header text
-			const headerText = notesHeader.createEl('span', {
+			notesHeader.createSpan({
 				text: `📚 Read ${deduplicatedNotes.length} note${deduplicatedNotes.length > 1 ? 's' : ''}:`
 			});
 
@@ -1034,7 +1032,7 @@ export class ChatView extends ItemView {
 			});
 
 			// Add click handler for toggle
-			toggleLink.addEventListener('click', async (e) => {
+			toggleLink.addEventListener('click', (e) => { void (async () => {
 				e.preventDefault();
 				const currentVisibility = this.plugin.settings.contextNotesVisible;
 				const newVisibility = !currentVisibility;
@@ -1052,23 +1050,23 @@ export class ChatView extends ItemView {
 				} else {
 					notesList.addClass('local-llm-used-notes-list-hidden');
 				}
-			});
+			})(); });
 
-			const notesList = notesInfoEl.createEl('div', {
+			const notesList = notesInfoEl.createDiv({
 				cls: `local-llm-used-notes-list ${this.plugin.settings.contextNotesVisible ? '' : 'local-llm-used-notes-list-hidden'}`
 			});
 
 			deduplicatedNotes.forEach(note => {
-				const noteEl = notesList.createEl('div', {
+				const noteEl = notesList.createDiv({
 					cls: 'local-llm-used-note-item'
 				});
 
-				const noteTitle = noteEl.createEl('span', {
+				noteEl.createSpan({
 					cls: 'local-llm-used-note-title',
 					text: note.title
 				});
 
-				const notePath = noteEl.createEl('span', {
+				noteEl.createSpan({
 					cls: 'local-llm-used-note-path',
 					text: ` (${note.path})`
 				});
@@ -1076,14 +1074,14 @@ export class ChatView extends ItemView {
 				// Make the note clickable to open it
 				noteEl.addClass('local-llm-note-clickable');
 				noteEl.addEventListener('click', () => {
-					this.app.workspace.openLinkText(note.path, '', true);
+					void this.app.workspace.openLinkText(note.path, '', true);
 				});
 			});
 		}
 
 		// Actions row under the message. Its height is always reserved, so showing the
 		// user bubble's copy button on hover never shifts the layout.
-		const actionsEl = messageEl.createEl('div', {
+		const actionsEl = messageEl.createDiv({
 			cls: 'local-llm-message-actions'
 		});
 
@@ -1094,21 +1092,21 @@ export class ChatView extends ItemView {
 			});
 			setIcon(copyButton, 'copy');
 
-			copyButton.addEventListener('click', async () => {
+			copyButton.addEventListener('click', () => { void (async () => {
 				await navigator.clipboard.writeText(message.content);
 
 				// Brief confirmation, then back to the copy icon.
 				setIcon(copyButton, 'check');
 				copyButton.classList.add('copied');
 
-				setTimeout(() => {
+				window.setTimeout(() => {
 					setIcon(copyButton, 'copy');
 					copyButton.classList.remove('copied');
 				}, 1000);
-			});
+			})(); });
 		}
 
-		const timestampEl = actionsEl.createEl('span', {
+		const timestampEl = actionsEl.createSpan({
 			cls: 'local-llm-message-timestamp'
 		});
 
@@ -1144,7 +1142,7 @@ export class ChatView extends ItemView {
 		if (streamingMessage) {
 			streamingMessage.isStreaming = false;
 			// Re-render the message to remove the streaming cursor and apply markdown
-			this.finalizeStreamingMessage(streamingMessage.id);
+			void this.finalizeStreamingMessage(streamingMessage.id);
 		}
 	}
 
@@ -1248,26 +1246,26 @@ export class ChatView extends ItemView {
 		this.historyPanel.addClass('local-llm-history-visible');
 		this.messageContainer.addClass('local-llm-messages-hidden');
 
-		const top = this.historyPanel.createEl('div', { cls: 'local-llm-history-top' });
-		top.createEl('span', { cls: 'local-llm-history-heading', text: 'Saved chats' });
-		const actions = top.createEl('div', { cls: 'local-llm-history-actions' });
+		const top = this.historyPanel.createDiv({ cls: 'local-llm-history-top' });
+		top.createSpan({ cls: 'local-llm-history-heading', text: 'Saved chats' });
+		const actions = top.createDiv({ cls: 'local-llm-history-actions' });
 		if (chats.length > 0) this.addClearAllButton(actions);
 		const back = actions.createEl('button', { cls: 'local-llm-history-back', text: 'Back to chat', attr: { type: 'button' } });
 		back.addEventListener('click', () => this.hideHistory());
 
 		const keep = this.historyPanel.createEl('label', { cls: 'local-llm-history-retention' });
-		keep.createEl('span', { text: 'Keep chats for' });
+		keep.createSpan({ text: 'Keep chats for' });
 		const select = keep.createEl('select', { cls: 'dropdown local-llm-history-retention-select' });
 		for (const choice of CHAT_RETENTION_CHOICES) select.createEl('option', { text: choice.label }).value = String(choice.days);
 		select.value = String(this.plugin.settings.chatRetentionDays ?? 0);
-		select.addEventListener('change', async () => {
+		select.addEventListener('change', () => { void (async () => {
 			const removed = await this.plugin.setChatRetention(Number(select.value));
 			if (removed > 0) new Notice(`Deleted ${removed} saved chat${removed === 1 ? '' : 's'} older than that.`);
 			await this.showHistory();
-		});
+		})(); });
 
 		if (chats.length === 0) {
-			this.historyPanel.createEl('div', {
+			this.historyPanel.createDiv({
 				cls: 'local-llm-history-empty',
 				text: this.plugin.settings.saveChatHistory === false
 					? 'Saving chats is turned off in settings.'
@@ -1276,24 +1274,22 @@ export class ChatView extends ItemView {
 			return;
 		}
 
-		const list = this.historyPanel.createEl('div', { cls: 'local-llm-history-list' });
+		const list = this.historyPanel.createDiv({ cls: 'local-llm-history-list' });
 		for (const chat of chats) {
-			const row = list.createEl('div', {
+			const row = list.createDiv({
 				cls: 'local-llm-history-item' + (chat.id === this.chatId ? ' is-current' : ''),
 				attr: { 'data-chat-id': chat.id }
 			});
 			const open = row.createEl('button', { cls: 'local-llm-history-open', attr: { type: 'button', 'aria-label': `Open chat: ${chat.title}` } });
-			open.createEl('div', { cls: 'local-llm-history-title', text: chat.title });
-			open.createEl('div', {
+			open.createDiv({ cls: 'local-llm-history-title', text: chat.title });
+			open.createDiv({
 				cls: 'local-llm-history-meta',
 				text: `${new Date(chat.updatedAt).toLocaleString()} · ${chat.messageCount} message${chat.messageCount === 1 ? '' : 's'}`
 			});
-			open.addEventListener('click', async () => {
-				await this.resumeChat(chat.id);
-			});
+			open.addEventListener('click', () => void this.resumeChat(chat.id));
 			const remove = row.createEl('button', { cls: 'local-llm-history-delete', attr: { type: 'button', 'aria-label': 'Delete this chat' } });
 			setIcon(remove, 'trash');
-			remove.addEventListener('click', async () => {
+			remove.addEventListener('click', () => { void (async () => {
 				try {
 					await this.plugin.chatHistory.delete(chat.id);
 				} catch (error) {
@@ -1304,7 +1300,7 @@ export class ChatView extends ItemView {
 					this.chatCreatedAt = null;
 				}
 				await this.showHistory();
-			});
+			})(); });
 		}
 	}
 
@@ -1316,7 +1312,7 @@ export class ChatView extends ItemView {
 			attr: { type: 'button', 'aria-label': 'Delete all saved chats' }
 		});
 		let armed = false;
-		clearAll.addEventListener('click', async () => {
+		clearAll.addEventListener('click', () => { void (async () => {
 			if (!armed) {
 				armed = true;
 				clearAll.setText('Click again to delete');
@@ -1339,7 +1335,7 @@ export class ChatView extends ItemView {
 			this.chatCreatedAt = null;
 			new Notice(removed === 0 ? 'No saved chats to delete.' : `Deleted ${removed} saved chat${removed === 1 ? '' : 's'}.`);
 			await this.showHistory();
-		});
+		})(); });
 	}
 
 	/** Reopens a saved chat: shows its messages and gives the agent its earlier context. */
@@ -1384,7 +1380,7 @@ export class ChatView extends ItemView {
 		const conversationText = conversationMessages.join('\n---\n\n');
 
 		// Copy to clipboard
-		navigator.clipboard.writeText(conversationText).then(() => {
+		void navigator.clipboard.writeText(conversationText).then(() => {
 			new Notice('✅ Conversation copied to clipboard!', 2000);
 		});
 	}

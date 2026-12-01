@@ -14,11 +14,11 @@ Private AI is an Obsidian plugin (desktop only) that chats with your notes throu
 
 - `src/agent/` is the agent stack: Pi harness (`pi/`), built-in MCP server (`mcp/`), vault tools (`tools/`), search (`search/`) and the `VaultPort` abstraction (`vault/`). Only `src/agent/obsidian/` may import `obsidian` or touch the DOM; `tests/agent/purity.test.ts` enforces this.
 - `src/views/` holds the chat view and modals, `src/services/` the LLM client, chat history and prompt templates, `src/main.ts` the plugin and settings tab.
-- `tests/` has the Vitest suites (`obsidian` is mocked by `tests/mocks/obsidian.ts`). `e2e/` runs real Obsidian via wdio-obsidian-service against `e2e/vault/`.
+- `tests/` has the Vitest suites (`obsidian` is mocked by `tests/mocks/obsidian.ts`). `tests/e2e/` runs real Obsidian via wdio-obsidian-service against `tests/e2e/vault/`.
 
 ## Working on it
 
-- Run `npm run build` (type check + bundle) after every change, and `npm test` before you finish. `npm run eval:offline` runs the real-Obsidian suite with a scripted model.
+- Run `npm run build` (type check + bundle) after every change, and `npm run lint` and `npm test` before you finish. `npm run lint` runs the same eslint rules as Obsidian's community plugin review; keep it clean. `npm run eval:offline` runs the real-Obsidian suite with a scripted model.
 - Releases are automatic: every push to `main` runs `.github/workflows/auto-release.yml`, which bumps the patch version, builds, tests, tags and publishes. Don't bump versions by hand.
 - Pull requests should include a short GIF or video of the change working in the real plugin UI, or say that the change has no visible UI effect.
 

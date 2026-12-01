@@ -1,6 +1,5 @@
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import type { AgentTool, AgentToolResult } from '@mariozechner/pi-agent-core';
-import type { TSchema } from 'typebox';
 
 interface McpContentItem {
 	type: string;
@@ -26,7 +25,7 @@ export async function loadMcpTools(client: Client): Promise<AgentTool[]> {
 		label: tool.title ?? tool.annotations?.title ?? tool.name,
 		description: tool.description ?? '',
 		// MCP input schemas are plain JSON Schema, which Pi validates directly.
-		parameters: tool.inputSchema as unknown as TSchema,
+		parameters: tool.inputSchema,
 		executionMode: tool.annotations?.readOnlyHint ? 'parallel' : 'sequential',
 		async execute(_toolCallId, params, signal): Promise<AgentToolResult<{ mcpTool: string }>> {
 			const result = await client.callTool(

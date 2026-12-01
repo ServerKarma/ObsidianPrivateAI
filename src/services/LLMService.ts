@@ -14,6 +14,10 @@ export interface LLMConfig {
 }
 
 // Centralized error message function
+function toError(error: unknown): Error {
+	return error instanceof Error ? error : new Error(String(error));
+}
+
 function getLLMErrorMessage(error: Error, serverType?: ServerType): string {
 	const name = serverProfile(serverType).name;
 	const isLmStudio = (serverType ?? 'lmstudio') === 'lmstudio';
@@ -160,10 +164,10 @@ class StatusTimeout extends Error {}
 /** requestUrl can't be cancelled, so a server that accepts the connection but never answers is raced against a timer. */
 function withTimeout<T>(request: Promise<T>, ms: number): Promise<T> {
 	return new Promise<T>((resolve, reject) => {
-		const timer = setTimeout(() => reject(new StatusTimeout(`No answer within ${ms} ms`)), ms);
+		const timer = window.setTimeout(() => reject(new StatusTimeout(`No answer within ${ms} ms`)), ms);
 		request.then(
-			(value) => { clearTimeout(timer); resolve(value); },
-			(error) => { clearTimeout(timer); reject(error); },
+			(value) => { window.clearTimeout(timer); resolve(value); },
+			(error: unknown) => { window.clearTimeout(timer); reject(error instanceof Error ? error : new Error(String(error))); },
 		);
 	});
 }
@@ -374,12 +378,12 @@ export class LLMService {
 				throw new Error(`API request failed: ${response.status} - ${errorText}`);
 			}
 
-			const responseData = response.json;
+			const responseData = response.json as ChatResponse;
 			LoggingUtility.log('Response data:', responseData);
 			return responseData;
 		} catch (error) {
 			LoggingUtility.error('Fetch error details:', error);
-			throw new Error(getLLMErrorMessage(error, this.config.serverType));
+			throw new Error(getLLMErrorMessage(toError(error), this.config.serverType), { cause: error });
 		}
 	}
 
@@ -427,7 +431,7 @@ export class LLMService {
 			LoggingUtility.error('Connection test failed:', error);
 			return {
 				success: false,
-				error: getLLMErrorMessage(error, this.config.serverType)
+				error: getLLMErrorMessage(toError(error), this.config.serverType)
 			};
 		}
 	}
