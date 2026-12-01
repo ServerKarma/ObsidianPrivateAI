@@ -86,7 +86,8 @@ describe('VaultSearch', () => {
 		expect((await search.grep('^line', { regex: true })).map((m) => m.line)).toEqual([1, 3]);
 		expect(await search.grep('LINE ONE', { caseSensitive: true })).toEqual([]);
 		await expect(search.grep('(', { regex: true })).rejects.toThrow(/Invalid regular expression/);
-		await expect(search.grep('(a+)+$', { regex: true })).rejects.toThrow(/not allowed/);
+		// Nested-repeat cases are covered in safeRegex.test.ts; this checks grep applies the guard.
+		await expect(search.grep('a'.repeat(301), { regex: true })).rejects.toThrow(/not allowed/);
 	});
 
 	it('indexes text extracted from images', async () => {
