@@ -1,10 +1,10 @@
 // Picks the version for the automatic release of a push to main (.github/workflows/auto-release.yml).
 //
-// - If this commit is already tagged with the manifest version (a manual `npm run release`),
+// - If this commit is already tagged with the manifest version (tagged by hand),
 //   release that tag as is: tagged=true.
 // - If the manifest version is not tagged yet (someone bumped it by hand), release it as is.
 // - Otherwise bump the patch number until it is free, and write it to manifest.json and
-//   package.json the same way version-bump.mjs does: bumped=true.
+//   package.json: bumped=true.
 //
 // Writes version, bumped and tagged to $GITHUB_OUTPUT (or prints them when run locally).
 // Needs the repository's tags: check out with fetch-depth 0.

@@ -118,10 +118,14 @@ Everything inside the box runs on your computer.
 ### Tests
 
 - `npm test` runs the unit and integration tests (Vitest). The agent stack under `src/agent/` has no Obsidian dependency, so the agent loop, MCP server, tools and search are tested in plain Node against an in-memory vault and a scripted model, plus a fake OpenAI-compatible server.
-- `npm run eval` boots real Obsidian with the test vault via wdio-obsidian-service (see `AGENTIC_HARNESS_PLAN.md`). The model is scripted, so it needs no LM Studio.
+- `npm run eval` boots real Obsidian with the test vault via wdio-obsidian-service. The model is scripted, so it needs no LM Studio.
 - `npm run eval:live` is a manual suite against a real LM Studio (`e2e/live/`). Start LM Studio and its local server first. It checks that a model is loaded when none is, that the loaded model is reused, and that models without tool support or vision produce a clear message. It loads and unloads models and puts back what was loaded afterwards. The no-tools and no-vision cases are skipped unless such a model is downloaded (or named in `LIVE_NO_TOOLS_MODEL` / `LIVE_NO_VISION_MODEL`). Set `LMSTUDIO_URL` if the server is not at `http://localhost:1234`.
 - `npm run screenshots` recaptures the README screenshots and `demo.gif` in `img/readme/` from real Obsidian, using the demo notes in `e2e/vault` and a scripted model. On Linux run it as `xvfb-run -a -s "-screen 0 1280x800x24" npm run screenshots` (the GIF needs ffmpeg).
 - The demo at the top of this README is recorded the same way from `e2e/demo/`: `DEMO=promo xvfb-run -a -s "-screen 0 1280x720x24" npx wdio run e2e/demo/wdio.demo.conf.mts`, then `node e2e/demo/promo.render.mjs` adds the title cards and captions and writes `img/readme/private-ai.gif`.
+
+### Releases
+
+Releases are automatic. Every push to `main` runs the **Auto release** workflow (`.github/workflows/auto-release.yml`): it bumps the patch version in `manifest.json` and `package.json` if the current one is already released, builds the plugin, runs the unit tests, then tags the commit and publishes a GitHub release with `main.js`, `manifest.json` and `styles.css`. Nothing is released if the build or tests fail.
 
 ### Contributing
 

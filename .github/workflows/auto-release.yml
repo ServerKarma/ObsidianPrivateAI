@@ -3,7 +3,7 @@ name: Auto release
 # Every push to main becomes a published release marked as latest, so Obsidian
 # and BRAT users get it without a manual step. If the manifest version is already
 # released, the patch number is bumped and committed back to main first.
-# A commit that `npm run release` already tagged is released under that tag.
+# A commit that is already tagged with the manifest version is released under that tag.
 # A version that already has a release is never published twice.
 
 on:
