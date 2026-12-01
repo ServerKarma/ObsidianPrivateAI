@@ -12,7 +12,8 @@
     "eval:offline": "E2E_OFFLINE=1 wdio run tests/e2e/wdio.conf.mts",
     "eval:live": "wdio run tests/e2e/wdio.live.conf.mts",
     "screenshots": "wdio run tests/e2e/wdio.readme.conf.mts",
-    "lint": "eslint ."
+    "lint": "eslint . && node scripts/check-css.mjs",
+    "check:review": "npm run lint && npm audit --audit-level=moderate"
   },
   "keywords": [
     "obsidian",
