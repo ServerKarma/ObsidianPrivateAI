@@ -3,7 +3,7 @@
   "name": "Private Local AI",
   "version": "1.0.86",
   "minAppVersion": "1.8.10",
-  "description": "Chat with your notes using a private, local AI. Runs offline on your own LLM in LM Studio, Ollama, llama.cpp or Jan, so your notes never leave your device.",
+  "description": "Private, offline AI assistant and agent for your notes: a local ChatGPT alternative. Chat with your vault using your own local model (LLM) in LM Studio, Ollama, llama.cpp or Jan. Privacy first: your notes never leave your device.",
   "author": "GB",
   "authorUrl": "https://github.com/gabosgab/",
   "isDesktopOnly": true
