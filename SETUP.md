@@ -90,8 +90,7 @@ Then reload Obsidian (command palette → "Reload app without saving"). If you u
 
 ### Build Errors
 - Make sure all dependencies are installed: `npm install`
-- Check that TypeScript is installed: `npm install -g typescript`
-- Verify your Node.js version is compatible (v14 or higher recommended)
+- Use Node.js 22 or newer (the version CI uses)
 
 ### Plugin Not Loading
 - Check the Obsidian console for error messages
