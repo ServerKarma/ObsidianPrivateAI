@@ -2,6 +2,7 @@ import { BM25Index, BM25Hit } from './BM25Index';
 import { VaultPort, VaultFileInfo, isMarkdown, isImage } from '../vault/VaultPort';
 import { ExclusionRules, isExcluded } from '../vault/exclusions';
 import { extractTags, hasAllTags } from './tags';
+import { unsafeRegexReason } from './safeRegex';
 
 /** Supplies searchable text for non-markdown files (e.g. vision OCR of images). */
 export interface ExtraTextProvider {
@@ -147,6 +148,10 @@ export class VaultSearch {
 	async grep(pattern: string, opts: GrepOptions = {}): Promise<GrepMatch[]> {
 		const limit = Math.max(1, Math.min(opts.limit ?? 50, 200));
 		const flags = opts.caseSensitive ? '' : 'i';
+		if (opts.regex) {
+			const unsafe = unsafeRegexReason(pattern);
+			if (unsafe) throw new Error(`Regular expression not allowed: ${unsafe}. Use a simpler pattern.`);
+		}
 		let re: RegExp;
 		try {
 			re = new RegExp(opts.regex ? pattern : pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags);
