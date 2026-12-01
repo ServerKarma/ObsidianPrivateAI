@@ -156,7 +156,7 @@ export class VaultSearch {
 		try {
 			re = new RegExp(opts.regex ? pattern : pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags);
 		} catch (e) {
-			throw new Error(`Invalid regular expression: ${(e as Error).message}`);
+			throw new Error(`Invalid regular expression: ${(e as Error).message}`, { cause: e });
 		}
 		const prefix = opts.pathPrefix ? opts.pathPrefix.replace(/^\/+|\/+$/g, '') + '/' : '';
 		const matches: GrepMatch[] = [];

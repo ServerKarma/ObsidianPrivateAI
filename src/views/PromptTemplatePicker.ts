@@ -22,7 +22,7 @@ export class PromptTemplatePicker {
 		/** Opens the templates window; shown as the menu's last line when given. */
 		private readonly onManage?: () => void,
 	) {
-		this.menuEl = container.createEl('div', {
+		this.menuEl = container.createDiv({
 			cls: 'local-llm-template-menu local-llm-template-menu-hidden',
 			attr: { role: 'listbox', 'aria-label': 'Prompt templates' },
 		});
@@ -109,12 +109,12 @@ export class PromptTemplatePicker {
 		this.menuEl.removeClass('local-llm-template-menu-hidden');
 		this.menuEl.addClass('local-llm-template-menu-visible');
 		this.items.forEach((template, index) => {
-			const item = this.menuEl.createEl('div', {
+			const item = this.menuEl.createDiv({
 				cls: 'local-llm-template-item' + (index === this.selected ? ' is-selected' : ''),
 				attr: { role: 'option', 'aria-selected': String(index === this.selected) },
 			});
-			item.createEl('div', { cls: 'local-llm-template-name', text: `/${template.name}` });
-			item.createEl('div', { cls: 'local-llm-template-preview', text: template.description || previewPrompt(template.prompt) });
+			item.createDiv({ cls: 'local-llm-template-name', text: `/${template.name}` });
+			item.createDiv({ cls: 'local-llm-template-preview', text: template.description || previewPrompt(template.prompt) });
 			// mousedown, not click: it fires before the box loses focus.
 			item.addEventListener('mousedown', (e) => {
 				e.preventDefault();
@@ -122,7 +122,7 @@ export class PromptTemplatePicker {
 			});
 		});
 		if (this.onManage) {
-			const manage = this.menuEl.createEl('div', { cls: 'local-llm-template-manage', text: 'Manage templates…' });
+			const manage = this.menuEl.createDiv({ cls: 'local-llm-template-manage', text: 'Manage templates…' });
 			manage.addEventListener('mousedown', (e) => {
 				e.preventDefault();
 				this.input.value = '';

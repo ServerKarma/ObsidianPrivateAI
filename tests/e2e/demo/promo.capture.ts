@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { startFake, toolResults, question, type FakeServer } from "./fakeServer";
 import * as k from "./kit";
 
-const OUT = path.resolve(__dirname, "..", "..", "demo-out");
+const OUT = path.resolve(__dirname, "..", "..", "..", "demo-out");
 const W = 1280, H = 720;
 const ZOOM = Number(process.env.ZOOM ?? 1.3);
 const JOURNAL = "Journal/2026-11-21 Argument with Sam.md";

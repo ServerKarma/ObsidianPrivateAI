@@ -6,7 +6,7 @@ import { FakeLmStudio, lastUserText, startFakeLmStudio, toolResults } from "../s
 
 /**
  * Captures the README screenshots and demo GIF. Everything on screen is the real
- * plugin in real Obsidian with the demo notes in e2e/vault. Only the model's
+ * plugin in real Obsidian with the demo notes in tests/e2e/vault. Only the model's
  * words are scripted, so the capture needs no LM Studio and comes out the same
  * every time. Writes to img/readme/.
  *
@@ -16,7 +16,7 @@ import { FakeLmStudio, lastUserText, startFakeLmStudio, toolResults } from "../s
  */
 const WIDTH = 1280;
 const HEIGHT = 800;
-const OUT = path.resolve(__dirname, "..", "..", "img", "readme");
+const OUT = path.resolve(__dirname, "..", "..", "..", "img", "readme");
 const CHAT = '[data-type="local-llm-chat-view"]';
 
 const GARDEN_CHECKLIST = [

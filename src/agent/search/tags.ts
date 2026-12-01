@@ -6,7 +6,7 @@
 
 /** A tag as Obsidian writes it, minus the "#": letters, digits, _, -, and / for nesting. */
 const TAG_BODY = /[\p{L}\p{N}_\-/]+/u;
-const INLINE_TAG = /(^|[\s(\[{,;])#([\p{L}\p{N}_\-/]+)/gu;
+const INLINE_TAG = /(^|[\s([{,;])#([\p{L}\p{N}_\-/]+)/gu;
 
 /** Lowercases a tag and strips a leading "#" and stray slashes, so "#Personal/" and "personal" compare equal. */
 export function normalizeTag(tag: string): string {

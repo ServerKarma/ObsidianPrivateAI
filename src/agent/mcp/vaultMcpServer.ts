@@ -1,4 +1,4 @@
-import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema, CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { VaultToolDefinition } from '../tools/vaultTools';
 
@@ -24,8 +24,8 @@ export const WRITES_STAY_OFF_MESSAGE =
  * published. Only the in-plugin Pi agent connects to it, in-process. It is
  * never exposed outside Obsidian: there is no network transport.
  */
-export function createVaultMcpServer(tools: VaultToolDefinition[], options: VaultMcpServerOptions): Server {
-	const server = new Server(
+export function createVaultMcpServer(tools: VaultToolDefinition[], options: VaultMcpServerOptions): McpServer {
+	const mcp = new McpServer(
 		{ name: MCP_SERVER_NAME, title: 'Obsidian Private AI vault', version: options.version },
 		{
 			capabilities: { tools: { listChanged: false } },
@@ -34,6 +34,8 @@ export function createVaultMcpServer(tools: VaultToolDefinition[], options: Vaul
 				'Search (search_notes / grep_notes) before reading, and cite note paths in answers.',
 		},
 	);
+	// The tools are JSON Schema (typebox), so they are served through the low-level handlers.
+	const server = mcp.server;
 
 	// With a way to ask the user, write tools stay listed while changes are off, so the model
 	// can try one and the user gets the question. Otherwise they are hidden.
@@ -70,7 +72,7 @@ export function createVaultMcpServer(tools: VaultToolDefinition[], options: Vaul
 			};
 		}
 		if (!tool.readOnly && !options.allowWrites()) {
-			let enabled = false;
+			let enabled: boolean;
 			try {
 				enabled = (await options.requestWrites?.(tool)) === true && options.allowWrites();
 			} catch {
@@ -79,12 +81,12 @@ export function createVaultMcpServer(tools: VaultToolDefinition[], options: Vaul
 			if (!enabled) return { isError: true, content: [{ type: 'text', text: WRITES_STAY_OFF_MESSAGE }] };
 		}
 		try {
-			const text = await tool.run((request.params.arguments ?? {}) as Record<string, unknown>);
+			const text = await tool.run((request.params.arguments ?? {}));
 			return { content: [{ type: 'text', text }] };
 		} catch (error) {
 			return { isError: true, content: [{ type: 'text', text: (error as Error)?.message ?? String(error) }] };
 		}
 	});
 
-	return server;
+	return mcp;
 }
