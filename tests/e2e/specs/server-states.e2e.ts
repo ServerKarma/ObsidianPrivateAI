@@ -221,7 +221,7 @@ describe("Private Local AI when the server or model can't be used", function () 
 
         it("starts a chat with no greeting message, only a hint in the message box", async function () {
             expect(await newChatWelcome()).toBe("");
-            expect(await inputPlaceholder()).toBe("What's on your mind?");
+            expect(await inputPlaceholder()).toBe("Where should we start?");
         });
 
         it("still chats with that model, since it can use tools", async function () {

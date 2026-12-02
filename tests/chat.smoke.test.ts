@@ -106,9 +106,9 @@ describe('Obsidian chat smoke test', () => {
     const buttons = [...view.containerEl.querySelectorAll('.local-llm-header-buttons > button')].map((b) => b.className);
     expect(buttons).toEqual(['local-llm-settings-button', 'local-llm-history-button', 'local-llm-new-chat-button']);
     // A working server gets no greeting bubble; the hint lives in the message box.
-    expect(content).not.toContain("What's on your mind?");
+    expect(content).not.toContain("Where should we start?");
     expect(view.containerEl.querySelectorAll('.local-llm-message').length).toBe(0);
-    expect(view.containerEl.querySelector('textarea.local-llm-input')?.getAttribute('placeholder')).toBe("What's on your mind?");
+    expect(view.containerEl.querySelector('textarea.local-llm-input')?.getAttribute('placeholder')).toBe("Where should we start?");
   });
 
   it('sends a prompt and streams assistant response', async () => {
