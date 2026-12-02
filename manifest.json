@@ -1,7 +1,7 @@
 {
   "id": "private-ai",
   "name": "Private Local AI",
-  "version": "1.0.89",
+  "version": "1.0.90",
   "minAppVersion": "1.13.0",
   "description": "Private, offline AI assistant and agent for your notes: a local ChatGPT alternative. Chat with your vault using your own local model (LLM) in LM Studio, Ollama, llama.cpp or Jan. Privacy first: your notes never leave your device.",
   "author": "GB",
