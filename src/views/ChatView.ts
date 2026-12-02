@@ -128,9 +128,9 @@ export class ChatView extends ItemView {
 		// Create settings button
 		const settingsButton = headerButtons.createEl('button', {
 			cls: 'local-llm-settings-button',
-			attr: { 'aria-label': 'Open plugin settings', 'type': 'button' },
-			text: '⚙'
+			attr: { 'aria-label': 'Open plugin settings', 'type': 'button' }
 		});
+		setIcon(settingsButton, 'menu');
 
 		settingsButton.addEventListener('click', () => {
 			// Open the settings panel and navigate to Private Local AI plugin settings
