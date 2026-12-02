@@ -117,6 +117,10 @@ export class ItemView {
     this.containerEl.appendChild(document.createElement('div'));
     this.containerEl.appendChild(document.createElement('div'));
   }
+
+  registerDomEvent(el: EventTarget, type: string, callback: (event: any) => void, options?: AddEventListenerOptions | boolean) {
+    el.addEventListener(type, callback, options);
+  }
 }
 
 export class DropdownComponent {

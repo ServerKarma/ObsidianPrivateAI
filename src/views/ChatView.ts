@@ -9,6 +9,7 @@ import { describeToolCall, summarizeToolResult } from '../agent/pi/toolActivity'
 import { LoggingUtility } from '../utils/LoggingUtility';
 import LocalLLMPlugin from '../main';
 import { CHAT_RETENTION_CHOICES, ChatSummary, SavedChat, SavedChatMessage, chatTitle, newChatId } from '../services/ChatHistory';
+import { isNearBottom, SCROLL_UP_KEYS } from './scrollFollow';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 
 export const CHAT_VIEW_TYPE = 'local-llm-chat-view';
@@ -90,6 +91,12 @@ export class ChatView extends ItemView {
 	private chatId: string | null = null;
 	private chatCreatedAt: string | null = null;
 	private historyPanel: HTMLElement;
+	/**
+	 * Whether the chat follows new output. True while the view sits at (or near) the bottom;
+	 * scrolling up turns it off so a streaming answer no longer pulls the view down, and
+	 * scrolling back to the bottom turns it on again.
+	 */
+	private followOutput = true;
 	/** Resolves when the last save finished. For tests. */
 	historySaved: Promise<void> = Promise.resolve();
 
@@ -166,6 +173,18 @@ export class ChatView extends ItemView {
 		// Create message container (scrollable area)
 		this.messageContainer = chatContainer.createDiv({
 			cls: 'local-llm-messages'
+		});
+		this.followOutput = true;
+		this.registerDomEvent(this.messageContainer, 'scroll', () => {
+			this.followOutput = isNearBottom(this.messageContainer);
+		});
+		// Stop following as soon as the reader scrolls up, before the scroll event lands, so a
+		// render arriving in between does not pull the view back down.
+		this.registerDomEvent(this.messageContainer, 'wheel', (event: WheelEvent) => {
+			if (event.deltaY < 0) this.followOutput = false;
+		}, { passive: true });
+		this.registerDomEvent(this.messageContainer, 'keydown', (event: KeyboardEvent) => {
+			if (SCROLL_UP_KEYS.has(event.key)) this.followOutput = false;
 		});
 
 		// Saved chats, shown in place of the messages when History is open
@@ -509,7 +528,7 @@ export class ChatView extends ItemView {
 				}
 
 				await this.renderAssistantMessageContent(contentEl, nextMessage);
-				this.messageContainer.scrollTop = this.messageContainer.scrollHeight;
+				this.scrollToBottomIfFollowing();
 			}
 		} finally {
 			this.streamingRenderInFlight.delete(messageId);
@@ -523,12 +542,8 @@ export class ChatView extends ItemView {
 			message.isStreaming = false;
 			const viewState = this.getOrCreateThinkingViewState(message);
 			viewState.expanded = false;
-			// Remove the existing message element and re-render with markdown
-			const messageElement = this.messageContainer.querySelector(`[data-message-id="${messageId}"]`);
-			if (messageElement) {
-				messageElement.remove();
-			}
-			await this.renderMessage(message);
+			// Re-render with markdown, swapping the new element in where the old one was
+			await this.rerenderMessage(message);
 		}
 	}
 
@@ -722,8 +737,7 @@ export class ChatView extends ItemView {
 	}
 
 	private isThinkingPreviewNearBottom(previewEl: HTMLElement): boolean {
-		const distanceFromBottom = previewEl.scrollHeight - previewEl.clientHeight - previewEl.scrollTop;
-		return distanceFromBottom <= 24;
+		return isNearBottom(previewEl);
 	}
 
 	private getOrCreateThinkingPanelElements(contentEl: HTMLElement, messageId: string): ThinkingPanelElements {
@@ -924,19 +938,35 @@ export class ChatView extends ItemView {
 			this.thinkingViewState.delete(messageId);
 			this.pendingStreamingRender.delete(messageId);
 			this.streamingRenderInFlight.delete(messageId);
-			// Remove the existing message element and re-render
-			const messageElement = this.messageContainer.querySelector(`[data-message-id="${messageId}"]`);
-			if (messageElement) {
-				messageElement.remove();
-			}
-			void this.renderMessage(message);
+			void this.rerenderMessage(message);
 		}
 		LoggingUtility.error('Error calling local LLM:', error);
 	}
 
 	private async addMessage(message: ChatMessage): Promise<void> {
 		this.messages.push(message);
+		// Sending a question always brings the conversation back into view.
+		if (message.role === 'user') this.followOutput = true;
 		await this.renderMessage(message);
+	}
+
+	/**
+	 * Renders a message again in place of its current element. The old element stays until the
+	 * new one is ready, so the scroll position holds when the reader has scrolled up.
+	 */
+	private async rerenderMessage(message: ChatMessage): Promise<void> {
+		const previous = this.messageContainer.querySelector(`[data-message-id="${message.id}"]`);
+		const fresh = await this.renderMessage(message);
+		if (previous && previous !== fresh) {
+			previous.replaceWith(fresh);
+		}
+		this.scrollToBottomIfFollowing();
+	}
+
+	/** Keeps the newest output in view, unless the reader has scrolled up. */
+	private scrollToBottomIfFollowing(): void {
+		if (!this.followOutput) return;
+		this.messageContainer.scrollTop = this.messageContainer.scrollHeight;
 	}
 
 	private removeMessage(messageId: string) {
@@ -951,7 +981,7 @@ export class ChatView extends ItemView {
 		this.streamingRenderInFlight.delete(messageId);
 	}
 
-	private async renderMessage(message: ChatMessage) {
+	private async renderMessage(message: ChatMessage): Promise<HTMLElement> {
 		const messageEl = this.messageContainer.createDiv({
 			cls: `local-llm-message local-llm-message-${message.role}`,
 			attr: { 'data-message-id': message.id }
@@ -1117,8 +1147,8 @@ export class ChatView extends ItemView {
 
 		timestampEl.setText(message.timestamp.toLocaleTimeString());
 
-		// Scroll to bottom
-		this.messageContainer.scrollTop = this.messageContainer.scrollHeight;
+		this.scrollToBottomIfFollowing();
+		return messageEl;
 	}
 
 	private deduplicateNotesByPath(notes: UsedNote[]): UsedNote[] {
@@ -1176,6 +1206,7 @@ export class ChatView extends ItemView {
 	private clearChatDisplay(): void {
 		this.messages = [];
 		this.messageContainer.empty();
+		this.followOutput = true;
 		this.streamingThinkingState.clear();
 		this.thinkingViewState.clear();
 		this.pendingStreamingRender.clear();

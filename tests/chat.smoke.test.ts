@@ -335,4 +335,77 @@ describe('Obsidian chat smoke test', () => {
     expect(rendered).not.toContain('<think>');
     expect(rendered).not.toContain('</think>');
   });
+  it('follows a streaming answer only while the chat is scrolled to the bottom', async () => {
+    llmMock.testConnection.mockResolvedValue({ success: true });
+
+    const chunkGates: Array<() => void> = [];
+    const waitForChunkGate = () => new Promise<void>((resolve) => {
+      chunkGates.push(resolve);
+    });
+
+    agentMock.send.mockImplementation(async (_message: string, onEvent: (event: any) => void) => {
+      onEvent({ type: 'text', delta: 'Line 1' });
+      for (let step = 2; step <= 5; step++) {
+        await waitForChunkGate();
+        onEvent({ type: 'text', delta: `\nLine ${step}` });
+      }
+      await waitForChunkGate();
+    });
+
+    const app = createAppStub();
+    const leaf = new WorkspaceLeaf(app);
+    const view = new ChatView(leaf as any, createPluginStub() as any);
+    await view.onOpen();
+
+    const messages = view.containerEl.querySelector('.local-llm-messages') as HTMLElement;
+    let scrollTopValue = 0;
+    let scrollHeightValue = 1000;
+    Object.defineProperty(messages, 'clientHeight', { configurable: true, get: () => 400 });
+    Object.defineProperty(messages, 'scrollHeight', { configurable: true, get: () => scrollHeightValue });
+    Object.defineProperty(messages, 'scrollTop', {
+      configurable: true,
+      get: () => scrollTopValue,
+      set: (value: number) => { scrollTopValue = Math.min(value, scrollHeightValue - 400); }
+    });
+
+    const input = view.containerEl.querySelector('textarea') as HTMLTextAreaElement;
+    const sendButton = view.containerEl.querySelector('.local-llm-send-button') as HTMLButtonElement;
+    input.value = 'long answer please';
+    sendButton.click();
+    await flushRenderTicks(3);
+    const release = async () => {
+      scrollHeightValue += 100;
+      const gate = chunkGates.shift();
+      expect(gate).toBeTruthy();
+      gate?.();
+      await flushRenderTicks(2);
+    };
+
+    // At the bottom: the chat follows the answer as it grows.
+    await release();
+    expect(scrollTopValue).toBe(scrollHeightValue - 400);
+
+    // Scrolled up mid-answer (wheel first, then the scroll lands): the view stays put.
+    messages.dispatchEvent(new WheelEvent('wheel', { deltaY: -120 }));
+    scrollTopValue = 200;
+    messages.dispatchEvent(new Event('scroll'));
+    await release();
+    expect(scrollTopValue).toBe(200);
+    await release();
+    expect(scrollTopValue).toBe(200);
+
+    // Back at the bottom: following resumes.
+    scrollTopValue = scrollHeightValue - 400;
+    messages.dispatchEvent(new Event('scroll'));
+    await release();
+    expect(scrollTopValue).toBe(scrollHeightValue - 400);
+
+    // Scrolled up when the answer finishes: the final render does not jump to the bottom.
+    scrollTopValue = 100;
+    messages.dispatchEvent(new Event('scroll'));
+    await release();
+    await flushRenderTicks(4);
+    expect(view.containerEl.textContent ?? '').toContain('Line 5');
+    expect(scrollTopValue).toBe(100);
+  });
 });
