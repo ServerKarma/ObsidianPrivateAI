@@ -1,6 +1,6 @@
 {
   "name": "private-ai",
-  "version": "1.0.89",
+  "version": "1.0.91",
   "description": "Private, offline AI assistant and agent for your notes: a local ChatGPT alternative. Chat with your vault using your own local model (LLM) in LM Studio, Ollama, llama.cpp or Jan. Privacy first: your notes never leave your device.",
   "main": "main.js",
   "scripts": {
@@ -83,7 +83,17 @@
     "glob": "^14.0.6",
     "minimatch": "^11.0.9",
     "readdir-glob": "^4.0.0",
-    "cross-spawn": "^7.1.2"
+    "cross-spawn": "^7.1.2",
+    "tar": "^8.0.5",
+    "@microsoft/eslint-plugin-sdl": {
+      "eslint": "$eslint"
+    },
+    "eslint-plugin-import": {
+      "eslint": "$eslint"
+    },
+    "eslint-plugin-react": {
+      "eslint": "$eslint"
+    }
   },
   "engines": {
     "node": ">=22.23.4"
