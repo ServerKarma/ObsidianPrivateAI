@@ -8,7 +8,7 @@ import { describeToolCall, summarizeToolResult } from '../agent/pi/toolActivity'
 import { LoggingUtility } from '../utils/LoggingUtility';
 import LocalLLMPlugin from '../main';
 import { CHAT_RETENTION_CHOICES, ChatSummary, SavedChat, SavedChatMessage, chatTitle, newChatId } from '../services/ChatHistory';
-import type { AgentMessage } from '@mariozechner/pi-agent-core';
+import type { AgentMessage } from '@earendil-works/pi-agent-core';
 
 export const CHAT_VIEW_TYPE = 'local-llm-chat-view';
 

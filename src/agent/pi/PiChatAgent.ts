@@ -1,5 +1,9 @@
-import { Agent, AgentMessage, AgentTool, StreamFn } from '@mariozechner/pi-agent-core';
-import type { Api, Model } from '@mariozechner/pi-ai';
+import { Agent, AgentMessage, AgentTool, StreamFn } from '@earendil-works/pi-agent-core';
+import { createModels, createProvider } from '@earendil-works/pi-ai';
+import type { Api, AuthContext, ClientIdentity, Model } from '@earendil-works/pi-ai';
+// Imported directly, not through Pi's lazy loader: the plugin is bundled as CommonJS, and the
+// lazy loader's dynamic import() leaves Pi's Models class uninitialized in that bundle.
+import { stream as openAICompletionsStream, streamSimple as openAICompletionsStreamSimple } from '@earendil-works/pi-ai/api/openai-completions';
 import { buildSystemPrompt } from './systemPrompt';
 
 export interface PiChatSettings {
@@ -44,7 +48,7 @@ export interface PiChatAgentDeps {
 	 * the server can't be used; returns undefined to fall back to the configured model.
 	 */
 	resolveModel?: () => Promise<ResolvedModel | undefined>;
-	/** Override for tests; defaults to Pi's streamSimple. */
+	/** Override for tests; defaults to localStreamFn for the turn's model. */
 	streamFn?: StreamFn;
 	/** Override for tests; defaults to an OpenAI-compatible model built from settings. */
 	buildModel?: (settings: PiChatSettings, modelId: string, contextWindow: number) => Model<Api>;
@@ -88,6 +92,38 @@ export function buildLocalModel(settings: PiChatSettings, modelId: string, conte
 	};
 }
 
+/**
+ * Pi never looks for credentials outside the plugin: no environment variables and no
+ * credential files. The server address and key come from the plugin's settings only.
+ */
+const NO_AMBIENT_AUTH: AuthContext = {
+	env: async () => undefined,
+	fileExists: async () => false,
+};
+
+/**
+ * How requests identify themselves to the local server: no attribution headers (Pi's default
+ * names pi.dev), and a bare "pi" user agent without the operating system, runtime or CPU.
+ */
+export const LOCAL_CLIENT_IDENTITY: ClientIdentity = { attribution: null, userAgent: 'short' };
+
+/**
+ * Pi's stream function for one local model: a provider that knows only this model and
+ * this server, with the key from settings.
+ */
+export function localStreamFn(model: Model<Api>, apiKey: string): StreamFn {
+	const models = createModels({ authContext: NO_AMBIENT_AUTH, identity: LOCAL_CLIENT_IDENTITY });
+	models.setProvider(createProvider({
+		id: model.provider,
+		name: 'Local AI server',
+		baseUrl: model.baseUrl,
+		auth: { apiKey: { name: 'Local AI server key', resolve: async () => ({ auth: { apiKey } }) } },
+		models: [model],
+		api: { stream: openAICompletionsStream, streamSimple: openAICompletionsStreamSimple },
+	}));
+	return (streamModel, context, options) => models.streamSimple(streamModel, context, options);
+}
+
 function messageChars(m: AgentMessage): number {
 	const content = (m as { content?: unknown }).content;
 	if (typeof content === 'string') return content.length;
@@ -101,10 +137,27 @@ function messageChars(m: AgentMessage): number {
 }
 
 /**
+ * The conversation without Pi's system messages. Pi puts the system prompt and tool list in a
+ * leading system message; the chat keeps only the exchange, so a saved or restored chat always
+ * gets the current prompt, date and tools on its next turn.
+ */
+function withoutSystemMessages(messages: readonly AgentMessage[]): AgentMessage[] {
+	return messages.filter((m) => m.role !== 'system');
+}
+
+/**
  * Drops the oldest whole exchanges (cut only at user messages, so tool calls
  * stay paired with their results) until the history fits the context budget.
+ * Leading system messages (the prompt and tool list) are always kept.
  */
 export function pruneToBudget(messages: AgentMessage[], maxChars: number): AgentMessage[] {
+	let lead = 0;
+	while (lead < messages.length && messages[lead].role === 'system') lead++;
+	if (lead > 0) {
+		const rest = messages.slice(lead);
+		const pruned = pruneToBudget(rest, maxChars);
+		return pruned === rest ? messages : [...messages.slice(0, lead), ...pruned];
+	}
 	let total = messages.reduce((n, m) => n + messageChars(m), 0);
 	let start = 0;
 	while (total > maxChars) {
@@ -146,7 +199,7 @@ export class PiChatAgent {
 	/** Continues a saved chat: the next turn sees these messages as the conversation so far. */
 	restore(messages: readonly AgentMessage[]): void {
 		this.reset();
-		this.history = [...messages];
+		this.history = withoutSystemMessages(messages);
 	}
 
 	async send(userText: string, onEvent: (e: ChatAgentEvent) => void, signal?: AbortSignal, options: ChatTurnOptions = {}): Promise<string> {
@@ -169,6 +222,7 @@ export class PiChatAgent {
 		// Pi has no turn cap: past the soft limit tools are refused, and if the model
 		// keeps calling them anyway the run is stopped.
 		const hardLimit = settings.maxToolRounds + 2;
+		const apiKey = settings.apiKey || 'not-needed';
 		const agent = new Agent({
 			initialState: {
 				systemPrompt: buildSystemPrompt(settings.systemPrompt, tools.length > 0, this.deps.now?.()),
@@ -177,7 +231,9 @@ export class PiChatAgent {
 				tools,
 				messages: [...this.history],
 			},
-			getApiKey: () => settings.apiKey || 'not-needed',
+			getApiKey: () => apiKey,
+			streamFn: this.deps.streamFn ?? localStreamFn(model, apiKey),
+			identity: LOCAL_CLIENT_IDENTITY,
 			transformContext: async (messages) => pruneToBudget(messages, budgetChars),
 			toolExecution: 'parallel',
 			beforeToolCall: async ({ assistantMessage }) => {
@@ -195,9 +251,6 @@ export class PiChatAgent {
 				}
 				return undefined;
 			},
-			...(this.deps.streamFn
-				? { streamFn: this.deps.streamFn }
-				: {}),
 		});
 
 		let answer = '';
@@ -259,7 +312,7 @@ export class PiChatAgent {
 		}
 		if (signal?.aborted) {
 			// Keep what was said so far so the conversation can continue.
-			this.history = [...agent.state.messages];
+			this.history = withoutSystemMessages(agent.state.messages);
 			const err = new Error('Aborted');
 			err.name = 'AbortError';
 			throw err;
@@ -268,7 +321,7 @@ export class PiChatAgent {
 			// Leave history as it was before this failed turn.
 			throw new ChatAgentError(agent.state.errorMessage);
 		}
-		this.history = [...agent.state.messages];
+		this.history = withoutSystemMessages(agent.state.messages);
 		return answer;
 	}
 }
