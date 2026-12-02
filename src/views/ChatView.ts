@@ -67,7 +67,7 @@ interface ObsidianApp {
 const MAX_SAVED_CHATS = 100;
 
 /** The hint in the empty message box. A working server gets no greeting message in the chat itself. */
-const INPUT_PLACEHOLDER = `What's on your mind?`;
+const INPUT_PLACEHOLDER = `Where should we start?`;
 
 export class ChatView extends ItemView {
 	private messages: ChatMessage[] = [];

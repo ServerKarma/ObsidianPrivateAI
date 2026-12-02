@@ -57,7 +57,7 @@ describe("Private Local AI with a real LM Studio", function () {
     it("starts with an empty chat when LM Studio is running with a model downloaded", async function () {
         // No instructions and no greeting bubble: the chat starts empty with a hint in the message box.
         expect(await newChatWelcome()).toBe("");
-        expect(await inputPlaceholder()).toBe("What's on your mind?");
+        expect(await inputPlaceholder()).toBe("Where should we start?");
         expect(await errorDialogText()).toBe("");
     });
 
