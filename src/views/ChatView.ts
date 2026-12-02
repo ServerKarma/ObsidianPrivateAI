@@ -2,6 +2,7 @@ import { ItemView, WorkspaceLeaf, MarkdownRenderer, Notice, TFile, setIcon } fro
 import { PromptTemplatePicker } from './PromptTemplatePicker';
 import { LLMService, createLLMService, ServerStatus } from '../services/LLMService';
 import { setupInstructions, welcomeNoModelsMessage } from '../services/modelGuidance';
+import { remoteServerWarning } from '../services/serverLocation';
 import type { ServerType } from '../services/localServers';
 import { PiChatAgent, ChatAgentEvent } from '../agent/pi/PiChatAgent';
 import { describeToolCall, summarizeToolResult } from '../agent/pi/toolActivity';
@@ -154,6 +155,10 @@ export class ChatView extends ItemView {
 			attr: { 'aria-label': 'Start new chat', 'type': 'button' }
 		});
 		newChatButton.addEventListener('click', () => void this.startNewChat());
+
+		// Shown while the server is not on this computer or the local network
+		this.serverNotice = container.createDiv({ cls: 'local-llm-remote-server-notice local-llm-hidden', attr: { role: 'status' } });
+		this.refreshServerNotice();
 
 		// Create main chat container with flexbox layout
 		const chatContainer = container.createDiv({ cls: 'local-llm-chat-container' });
@@ -1388,6 +1393,15 @@ export class ChatView extends ItemView {
 	/** Resolves when the welcome message reflects the server check. For tests; nothing in the UI waits on it. */
 	welcomeReady: Promise<void> = Promise.resolve();
 	private welcomeCheck = 0;
+	private serverNotice: HTMLElement | null = null;
+
+	/** Shows or hides the warning that the server is not on this computer or the local network. */
+	refreshServerNotice(): void {
+		if (!this.serverNotice) return;
+		const text = remoteServerWarning(this.plugin.settings.apiEndpoint);
+		this.serverNotice.setText(text ?? '');
+		this.serverNotice.toggleClass('local-llm-hidden', text === null);
+	}
 
 	/**
 	 * Checks the server in the background. The chat starts empty; a first message appears

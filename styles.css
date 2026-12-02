@@ -1403,3 +1403,26 @@
 		flex-basis: auto;
 	}
 }
+
+/* Warning that the server is not on this computer or the local network */
+.local-llm-remote-server-notice {
+	flex-shrink: 0;
+	margin: 8px 12px 0;
+	padding: 8px 12px;
+	border: 1px solid var(--background-modifier-error);
+	border-radius: var(--radius-m);
+	background-color: rgba(var(--background-modifier-error-rgb), 0.1);
+	color: var(--text-error);
+	font-size: var(--font-ui-small);
+	line-height: 1.4;
+}
+
+.local-llm-remote-server-warning {
+	margin-top: 6px;
+	color: var(--text-error);
+}
+
+.local-llm-remote-server-notice.local-llm-hidden,
+.local-llm-remote-server-warning.local-llm-hidden {
+	display: none;
+}
