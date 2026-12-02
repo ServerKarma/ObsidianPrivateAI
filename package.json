@@ -84,6 +84,7 @@
     "minimatch": "^11.0.9",
     "readdir-glob": "^4.0.0",
     "cross-spawn": "^7.1.2",
+    "tar": "^8.0.5",
     "@microsoft/eslint-plugin-sdl": {
       "eslint": "$eslint"
     },
