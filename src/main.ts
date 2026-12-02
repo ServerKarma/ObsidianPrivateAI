@@ -5,6 +5,7 @@ import { AgentRuntime } from './agent/obsidian/AgentRuntime';
 import { ChatAgentError, PiChatAgent } from './agent/pi/PiChatAgent';
 import { imagesUnavailableMessage, noModelsMessage, noToolSupportMessage, noVisionMessage, serverOfflineMessage, smallContextMessage } from './services/modelGuidance';
 import { guessServerType, isPresetEndpoint, isServerType, SERVER_CHOICES, ServerType, serverProfile } from './services/localServers';
+import { remoteServerWarning } from './services/serverLocation';
 import { ImageTextExtractor } from './services/ImageTextExtractor';
 import { CleanupResult, removeLegacyEmbeddingFiles } from './services/LegacyEmbeddingCleanup';
 import { PromptTemplate, templateName, templatesFolder } from './views/promptTemplates';
@@ -434,6 +435,10 @@ export default class LocalLLMPlugin extends Plugin {
 			});
 
 		}
+
+		for (const leaf of this.app.workspace.getLeavesOfType(CHAT_VIEW_TYPE)) {
+			if (leaf.view instanceof ChatView) leaf.view.refreshServerNotice();
+		}
 	}
 
 	private startUsageTracking() {
@@ -589,11 +594,19 @@ class LocalLLMSettingTab extends PluginSettingTab {
 						name: 'API endpoint',
 						desc: `The OpenAI-compatible chat completions URL of ${server.name}.`,
 						render: (setting) => {
+							const warning = setting.descEl.createDiv({ cls: 'local-llm-remote-server-warning' });
+							const showWarning = (endpoint: string) => {
+								const text = remoteServerWarning(endpoint);
+								warning.setText(text ?? '');
+								warning.toggleClass('local-llm-hidden', text === null);
+							};
+							showWarning(settings.apiEndpoint);
 							setting.addText(text => text
 								.setPlaceholder(server.defaultEndpoint)
 								.setValue(settings.apiEndpoint)
 								.onChange(async (value) => {
 									settings.apiEndpoint = value;
+									showWarning(value);
 									await save();
 								}));
 						},
