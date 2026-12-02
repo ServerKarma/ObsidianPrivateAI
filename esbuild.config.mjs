@@ -19,7 +19,7 @@ const stubUnusedPiProviders = {
 	name: 'stub-unused-pi-providers',
 	setup(build) {
 		build.onResolve({ filter: UNUSED_PI_PROVIDERS }, (args) => {
-			if (!args.importer.replace(/\\/g, '/').includes('@mariozechner/pi-ai/dist/providers/')) return undefined;
+			if (!args.importer.replace(/\\/g, '/').includes('@earendil-works/pi-ai/dist/providers/')) return undefined;
 			return { path: args.path, namespace: 'pi-provider-stub' };
 		});
 		// The stub is a fixed string with nothing interpolated, so no import path ends up in generated code.
@@ -34,17 +34,27 @@ streamOpenAICodexResponses = fail, streamSimpleOpenAICodexResponses = fail, stre
 };
 
 // Nothing the plugin uses should read the computer's environment or files outside the vault.
-// pi-ai's env-api-keys module looks up cloud API keys in environment variables and probes
-// ~/.config/gcloud and /proc/self/environ with node:fs; the OpenAI SDK reads OPENAI_BASE_URL,
-// OPENAI_API_KEY and others. The plugin always passes its own server address and key, so both
-// lookups are replaced with versions that find nothing. That also means an environment variable
-// can never point the chat at a different server than the one in the plugin's settings.
+// pi-ai looks up settings and cloud API keys in environment variables and /proc/self/environ
+// (env-api-keys, utils/provider-env), and its default auth context reads environment variables
+// and checks for credential files under the home folder (auth/context). The OpenAI SDK reads
+// OPENAI_BASE_URL, OPENAI_API_KEY and others. The plugin always passes its own server address
+// and key, so all of these are replaced with versions that find nothing. That also means an
+// environment variable can never point the chat at a different server than the one in the
+// plugin's settings.
 const noEnvironmentLookups = {
 	name: 'no-environment-lookups',
 	setup(build) {
 		build.onResolve({ filter: /(^|\/)env-api-keys\.js$/ }, (args) => {
-			if (!args.importer.replace(/\\/g, '/').includes('@mariozechner/pi-ai/dist/')) return undefined;
+			if (!args.importer.replace(/\\/g, '/').includes('@earendil-works/pi-ai/dist/')) return undefined;
 			return { path: 'pi-env-api-keys', namespace: 'no-env-stub' };
+		});
+		build.onResolve({ filter: /(^|\/)provider-env\.js$/ }, (args) => {
+			if (!args.importer.replace(/\\/g, '/').includes('@earendil-works/pi-ai/dist/')) return undefined;
+			return { path: 'pi-provider-env', namespace: 'no-env-stub' };
+		});
+		build.onResolve({ filter: /(^|\/)auth\/context\.js$/ }, (args) => {
+			if (!args.importer.replace(/\\/g, '/').includes('@earendil-works/pi-ai/dist/')) return undefined;
+			return { path: 'pi-auth-context', namespace: 'no-env-stub' };
 		});
 		build.onResolve({ filter: /(^|\/)utils\/env\.m?js$/ }, (args) => {
 			if (!args.importer.replace(/\\/g, '/').includes('/node_modules/openai/')) return undefined;
@@ -52,6 +62,15 @@ const noEnvironmentLookups = {
 		});
 		build.onLoad({ filter: /^pi-env-api-keys$/, namespace: 'no-env-stub' }, () => ({
 			contents: 'export const findEnvKeys = () => undefined; export const getEnvApiKey = () => undefined;',
+			loader: 'js'
+		}));
+		// Only values the plugin passes in explicitly are used.
+		build.onLoad({ filter: /^pi-provider-env$/, namespace: 'no-env-stub' }, () => ({
+			contents: 'export const getProviderEnvValue = (name, env) => (env && env[name]) || undefined;',
+			loader: 'js'
+		}));
+		build.onLoad({ filter: /^pi-auth-context$/, namespace: 'no-env-stub' }, () => ({
+			contents: 'export const defaultProviderAuthContext = () => ({ env: async () => undefined, fileExists: async () => false });',
 			loader: 'js'
 		}));
 		build.onLoad({ filter: /^openai-env$/, namespace: 'no-env-stub' }, () => ({

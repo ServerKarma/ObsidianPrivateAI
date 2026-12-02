@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fauxAssistantMessage, fauxText, fauxToolCall, registerFauxProvider, FauxProviderRegistration } from '@mariozechner/pi-ai';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fauxAssistantMessage, fauxText, fauxToolCall, createModels, fauxProvider, FauxProviderHandle } from '@earendil-works/pi-ai';
+import type { StreamFn } from '@earendil-works/pi-agent-core';
 
 // End-to-end through the real stack: ChatView -> Pi agent loop -> built-in MCP server
 // -> vault tools -> BM25 search over the files. Only the language model is scripted
@@ -92,7 +93,8 @@ const HAYSTACK_FILES = [
 
 // --- Helpers ---
 
-let faux: FauxProviderRegistration;
+let faux: FauxProviderHandle;
+let fauxStream: StreamFn;
 
 function createPluginStub(
   files: Array<{ path: string; content: string }>,
@@ -119,6 +121,7 @@ function createPluginStub(
       settings: () => settings,
       loadTools: async () => loadMcpTools(await clientPromise),
       buildModel: () => faux.getModel(),
+      streamFn: fauxStream,
     }),
     saveSettings: vi.fn(async () => undefined),
   };
@@ -165,11 +168,10 @@ describe('Integration: chat view through the Pi agent and MCP tools', () => {
   beforeEach(() => {
     llmMock.testConnection.mockReset();
     llmMock.testConnection.mockResolvedValue({ success: true });
-    faux = registerFauxProvider({ tokensPerSecond: 100000 });
-  });
-
-  afterEach(() => {
-    faux.unregister();
+    faux = fauxProvider({ tokensPerSecond: 100000 });
+    const fauxModels = createModels();
+    fauxModels.setProvider(faux.provider);
+    fauxStream = fauxModels.streamSimple.bind(fauxModels);
   });
 
   async function ask(view: ChatView, question: string): Promise<void> {
@@ -185,7 +187,7 @@ describe('Integration: chat view through the Pi agent and MCP tools', () => {
     let readResult = '';
     faux.setResponses([
       (context) => {
-        firstUserMessage = JSON.stringify(context.messages[0]);
+        firstUserMessage = JSON.stringify(context.messages.find((m) => m.role === 'user'));
         return fauxAssistantMessage([fauxToolCall('read_note', { path: QUANTUM_ARTICLE.path })], { stopReason: 'toolUse' });
       },
       (context) => {
@@ -223,8 +225,8 @@ describe('Integration: chat view through the Pi agent and MCP tools', () => {
     let toolNames: string[] = [];
     faux.setResponses([
       (context) => {
-        firstUserMessage = JSON.stringify(context.messages[0]);
-        toolNames = (context.tools ?? []).map((t) => t.name);
+        firstUserMessage = JSON.stringify(context.messages.find((m) => m.role === 'user'));
+        toolNames = ((context.messages[0] as { toolsAdded?: Array<{ name: string }> }).toolsAdded ?? []).map((t) => t.name);
         return fauxAssistantMessage([fauxToolCall('search_notes', { query: 'xylophone-paradox-7 superconductor' })], { stopReason: 'toolUse' });
       },
       (context) => {

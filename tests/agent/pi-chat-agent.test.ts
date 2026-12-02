@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { fauxAssistantMessage, fauxText, fauxThinking, fauxToolCall, registerFauxProvider, FauxProviderRegistration } from '@mariozechner/pi-ai';
+import { fauxAssistantMessage, fauxText, fauxThinking, fauxToolCall, createModels, fauxProvider, FauxProviderHandle } from '@earendil-works/pi-ai';
+import type { StreamFn } from '@earendil-works/pi-agent-core';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { PiChatAgent, PiChatSettings, ChatAgentEvent, baseUrlFromEndpoint, buildLocalModel, pruneToBudget, FALLBACK_CONTEXT_WINDOW } from '../../src/agent/pi/PiChatAgent';
 import { loadMcpTools } from '../../src/agent/pi/mcpTools';
@@ -16,7 +17,8 @@ const SETTINGS: PiChatSettings = {
 	maxToolRounds: 3,
 };
 
-let faux: FauxProviderRegistration;
+let faux: FauxProviderHandle;
+let fauxStream: StreamFn;
 let client: Client;
 let vault: InMemoryVault;
 let approve = true;
@@ -29,7 +31,10 @@ const confirm = async (r: ChangeRequest) => {
 beforeEach(async () => {
 	approve = true;
 	asked = [];
-	faux = registerFauxProvider({ tokensPerSecond: 100000 });
+	faux = fauxProvider({ tokensPerSecond: 100000 });
+	const fauxModels = createModels();
+	fauxModels.setProvider(faux.provider);
+	fauxStream = fauxModels.streamSimple.bind(fauxModels);
 	vault = new InMemoryVault({
 		'Home/Water Heater Replacement.md': 'Replaced the water heater on 2024-03-15 for $1,850.',
 		'Home/Dishwasher.md': 'Dishwasher pump fixed.',
@@ -39,7 +44,6 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-	faux.unregister();
 	await client.close();
 });
 
@@ -49,6 +53,7 @@ function makeAgent(overrides: Partial<PiChatSettings> = {}) {
 		loadTools: () => loadMcpTools(client),
 		resolveModel: async () => ({ id: 'loaded-model' }),
 		buildModel: () => faux.getModel(),
+		streamFn: fauxStream,
 		now: () => new Date('2026-11-19T12:00:00Z'),
 	});
 }
@@ -62,8 +67,10 @@ describe('PiChatAgent (Pi harness over the built-in MCP server)', () => {
 		let toolNames: string[] = [];
 		faux.setResponses([
 			(context) => {
-				systemPrompt = context.systemPrompt ?? '';
-				toolNames = (context.tools ?? []).map((t) => t.name);
+				const system = context.messages[0] as { role: string; content: string; toolsAdded?: Array<{ name: string }> };
+				expect(system.role).toBe('system');
+				systemPrompt = system.content;
+				toolNames = (system.toolsAdded ?? []).map((t) => t.name);
 				return fauxAssistantMessage([fauxThinking('I should search.'), fauxToolCall('search_notes', { query: 'water heater' })], { stopReason: 'toolUse' });
 			},
 			(context) => {
@@ -101,7 +108,9 @@ describe('PiChatAgent (Pi harness over the built-in MCP server)', () => {
 			return fauxAssistantMessage(fauxText('Your name is Gabe.'));
 		}]);
 		await agent.send('What is my name?', () => undefined);
-		expect(seen).toBe(3);
+		// The system message, then the first exchange, then the new question.
+		expect(seen).toBe(4);
+		expect(agent.messages.some((m) => m.role === 'system')).toBe(false);
 		agent.reset();
 		expect(agent.messages).toHaveLength(0);
 	});
@@ -127,7 +136,7 @@ describe('PiChatAgent (Pi harness over the built-in MCP server)', () => {
 	it('runs without tools when asked (context mode "None")', async () => {
 		let toolCount = -1;
 		faux.setResponses([(context) => {
-			toolCount = (context.tools ?? []).length;
+			toolCount = ((context.messages[0] as { toolsAdded?: unknown[] }).toolsAdded ?? []).length;
 			return fauxAssistantMessage(fauxText('ok'));
 		}]);
 		await makeAgent().send('hello', () => undefined, undefined, { useTools: false });
@@ -137,7 +146,7 @@ describe('PiChatAgent (Pi harness over the built-in MCP server)', () => {
 	it('puts supplied context ahead of the question', async () => {
 		let userText = '';
 		faux.setResponses([(context) => {
-			userText = JSON.stringify(context.messages[0]);
+			userText = JSON.stringify(context.messages.find((m) => m.role === 'user'));
 			return fauxAssistantMessage(fauxText('ok'));
 		}]);
 		await makeAgent().send('Summarize this', () => undefined, undefined, { context: 'NOTE: Dishwasher pump fixed.' });
@@ -248,6 +257,7 @@ describe('local model config', () => {
 			settings: () => SETTINGS,
 			loadTools: async () => [],
 			resolveModel: async () => ({ id: 'loaded-model', contextWindow: 8192 }),
+			streamFn: fauxStream,
 			buildModel: (_s, _id, contextWindow) => {
 				seen.push(contextWindow);
 				return faux.getModel();
@@ -268,5 +278,7 @@ describe('local model config', () => {
 		expect(pruneToBudget(history, 1000)).toHaveLength(4);
 		expect(pruneToBudget(history, 30)).toEqual(history.slice(2));
 		expect(pruneToBudget(history.slice(2), 5)).toHaveLength(2);
+		const system = msg('system', 'prompt');
+		expect(pruneToBudget([system, ...history], 30)).toEqual([system, ...history.slice(2)]);
 	});
 });
