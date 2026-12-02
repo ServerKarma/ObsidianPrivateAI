@@ -1,14 +1,16 @@
-# Private AI for Obsidian
+# Private Local AI for Obsidian
 
 [![Latest release](https://img.shields.io/github/v/release/ServerKarma/ObsidianPrivateAI?label=release)](https://github.com/ServerKarma/ObsidianPrivateAI/releases/latest)
 [![Build](https://github.com/ServerKarma/ObsidianPrivateAI/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/ServerKarma/ObsidianPrivateAI/actions/workflows/build.yml)
 [![Tests](https://github.com/ServerKarma/ObsidianPrivateAI/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/ServerKarma/ObsidianPrivateAI/actions/workflows/test.yml)
 
-![Private AI in Obsidian: asking a journal for help with a hard conversation, then asking what Mom wants for Christmas. The AI runs on your laptop and your notes never leave it.](img/readme/private-ai.gif)
+![Private Local AI in Obsidian: asking a journal for help with a hard conversation, then asking what Mom wants for Christmas. The AI runs on your laptop and your notes never leave it.](img/readme/private-ai.gif)
 
-**Chat with your Obsidian notes using an AI that runs on your own computer. Your notes never leave it.**
+**Chat with your Obsidian notes using a private, local AI that runs on your own computer. Your notes never leave it.**
 
-Your journal, your health notes, your finances, the things you only ever wrote down for yourself: those are the notes an AI could help with most, and the ones you'd least want to send to someone else's servers. Private AI lets you ask about them anyway, because the model runs locally in [LM Studio](https://lmstudio.ai/), [Ollama](https://ollama.com/), [llama.cpp](https://github.com/ggml-org/llama.cpp) or [Jan](https://jan.ai/), and nothing is sent to the cloud.
+Private Local AI is an offline AI chat for Obsidian: a local LLM searches and reads your vault for you, and no note is ever sent to the cloud.
+
+Your journal, your health notes, your finances, the things you only ever wrote down for yourself: those are the notes an AI could help with most, and the ones you'd least want to send to someone else's servers. Private Local AI lets you ask about them anyway, because the model runs locally in [LM Studio](https://lmstudio.ai/), [Ollama](https://ollama.com/), [llama.cpp](https://github.com/ggml-org/llama.cpp) or [Jan](https://jan.ai/), and nothing is sent to the cloud.
 
 * ✅ **Local AI.** The model runs on your hardware. No cloud service, no account, no subscription.
 * ✅ **Your notes stay on your device.** The plugin talks to one place only: the local AI server you set up.
@@ -48,27 +50,27 @@ Two things are in your hands:
 
 You need Obsidian on a Mac or Windows computer, and a local AI server to run the model: [LM Studio](https://lmstudio.ai/), [Ollama](https://ollama.com/), [llama.cpp](https://github.com/ggml-org/llama.cpp) or [Jan](https://jan.ai/).
 
-1. In Obsidian, go to **Settings > Community plugins > Browse**, search for `Private AI`, then click **Install** and **Enable**.
+1. In Obsidian, go to **Settings > Community plugins > Browse**, search for `Private Local AI`, then click **Install** and **Enable**.
 2. Install your local AI server, download a model, and start it.
-3. In the Private AI settings, pick your **Local server**. The API endpoint is filled in for you.
-4. Open the Private AI chat and ask something.
+3. In the Private Local AI settings, pick your **Local server**. The API endpoint is filled in for you.
+4. Open the Private Local AI chat and ask something.
 
 | Server | Default endpoint | Notes |
 | --- | --- | --- |
-| LM Studio | `http://localhost:1234/v1/chat/completions` | Turn on the server in the Developer tab and enable CORS. Private AI loads a model for you if none is loaded. |
+| LM Studio | `http://localhost:1234/v1/chat/completions` | Turn on the server in the Developer tab and enable CORS. Private Local AI loads a model for you if none is loaded. |
 | Ollama | `http://localhost:11434/v1/chat/completions` | Works out of the box. Download a model with `ollama pull gemma4:e4b`. Ollama's default context on machines with under 24 GB of VRAM is 4k tokens, which is tight for the agent: raise **Context length** in the Ollama app settings, or set `OLLAMA_CONTEXT_LENGTH`, to 32k or more. |
 | llama.cpp | `http://localhost:8080/v1/chat/completions` | Start `llama-server` with `--jinja` so the model can call tools, and `-c 32768` or more. |
-| Jan | `http://localhost:1337/v1/chat/completions` | Start the Local API Server in Jan's settings with CORS on. If you set an API key there, enter it in Private AI too. |
+| Jan | `http://localhost:1337/v1/chat/completions` | Start the Local API Server in Jan's settings with CORS on. If you set an API key there, enter it in Private Local AI too. |
 | Other | your server's `/v1/chat/completions` | Any OpenAI-compatible server with tool calling. |
 
-Private AI reads which models are downloaded, which one is loaded, whether it can use tools and images, and its context length from LM Studio, Ollama and llama.cpp. For other servers it uses the model you pick and assumes an 8k context.
+Private Local AI reads which models are downloaded, which one is loaded, whether it can use tools and images, and its context length from LM Studio, Ollama and llama.cpp. For other servers it uses the model you pick and assumes an 8k context.
 
 Pick a model that supports tool use and, to read text in images, vision. These run on an Apple-silicon MacBook (M1 or later):
 
 - **Gemma 4 E4B** (recommended) for 16 GB of memory or more
 - **Gemma 4 E2B** for 8 GB of memory, such as a base MacBook Air M1
 
-If no model is loaded when you send a message, Private AI picks the smallest downloaded model that can use tools, and LM Studio or Ollama loads it. On Ollama these are `gemma4:e4b` and `gemma4:e2b`. If the server isn't running or the model can't use tools, the chat tells you what to do.
+If no model is loaded when you send a message, Private Local AI picks the smallest downloaded model that can use tools, and LM Studio or Ollama loads it. On Ollama these are `gemma4:e4b` and `gemma4:e2b`. If the server isn't running or the model can't use tools, the chat tells you what to do.
 
 ## How it looks
 
@@ -80,7 +82,7 @@ Changes to your vault always wait for you. The dialog shows exactly what will be
 
 ![The confirmation dialog showing a new note's content with Deny and Allow buttons](img/readme/confirm.png)
 
-![Private AI answering a question from the notes, then asking before it creates a new note](img/readme/demo.gif)
+![Private Local AI answering a question from the notes, then asking before it creates a new note](img/readme/demo.gif)
 
 ## More features
 
@@ -94,7 +96,7 @@ Changes to your vault always wait for you. The dialog shows exactly what will be
 
 ![Easy and powerful configuration](img/config.png)
 
-**Review request:** after you've had a few answers from the chat (five answered questions and at least an hour with the plugin), Private AI shows a pop-up asking you to leave a review. Choosing "Maybe later" or closing it brings it back after at least three days and three more answers. Leaving a review, starring the repository, or choosing "I already left a review" stops it for good. The pop-up is built into the plugin, loads nothing over the network, and only opens the review page or GitHub in your browser if you click those buttons.
+**Review request:** after you've had a few answers from the chat (five answered questions and at least an hour with the plugin), Private Local AI shows a pop-up asking you to leave a review. Choosing "Maybe later" or closing it brings it back after at least three days and three more answers. Leaving a review, starring the repository, or choosing "I already left a review" stops it for good. The pop-up is built into the plugin, loads nothing over the network, and only opens the review page or GitHub in your browser if you click those buttons.
 
 ## How it works
 

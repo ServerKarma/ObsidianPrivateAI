@@ -70,7 +70,7 @@ export function noToolSupportMessage(modelId: string, server?: ServerArg): strin
 	const p = profileOf(server);
 	return `## ⚠️ This model can't use tools
 
-\`${modelId}\` doesn't support tool use. Private AI needs a model that can call tools to search, read and change your notes.
+\`${modelId}\` doesn't support tool use. Private Local AI needs a model that can call tools to search, read and change your notes.
 
 ${p.switchModelHint} These work well:
 ${recommendedList(p)}`;
@@ -108,7 +108,7 @@ export function smallContextMessage(modelId: string, contextLength: number, serv
 export function setupInstructions(server?: ServerArg): string {
 	const p = profileOf(server);
 	if (p.type === 'lmstudio') {
-		return `## 🚀 Welcome to Private AI!
+		return `## 🚀 Welcome to Private Local AI!
 
 It looks like your local LLM server isn't running yet. Here's how to get started:
 
@@ -124,11 +124,11 @@ ${recommendedList(p, '   ')}
 
 ${p.loadNote}
 
-Private AI also works with Ollama, llama.cpp and Jan: pick yours under **Local server** in the Private AI settings.
+Private Local AI also works with Ollama, llama.cpp and Jan: pick yours under **Local server** in the Private Local AI settings.
 
 Once your server is running, click the test connection button below.`;
 	}
-	return `## 🚀 Welcome to Private AI!
+	return `## 🚀 Welcome to Private Local AI!
 
 It looks like ${p.name} isn't running yet. Here's how to get started:
 
@@ -148,7 +148,7 @@ Once your server is running, click the test connection button below.`;
 /** Shown in place of the greeting when the server is up but has no chat model. */
 export function welcomeNoModelsMessage(server?: ServerArg): string {
 	const p = profileOf(server);
-	return `## 🚀 Welcome to Private AI!
+	return `## 🚀 Welcome to Private Local AI!
 
 ${capitalized(p.name)} is running, but it has no chat model downloaded yet.
 

@@ -154,7 +154,7 @@ export class PiChatAgent {
 		const resolved = await this.deps.resolveModel?.();
 		const modelId = resolved?.id || settings.model?.trim() || '';
 		if (!modelId) {
-			throw new ChatAgentError('No model is loaded. Load a chat model in your local AI server, or pick one in the Private AI settings.');
+			throw new ChatAgentError('No model is loaded. Load a chat model in your local AI server, or pick one in the Private Local AI settings.');
 		}
 		const useTools = options.useTools !== false;
 		const tools = useTools ? await this.deps.loadTools() : [];

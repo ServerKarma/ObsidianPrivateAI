@@ -59,7 +59,7 @@ Once Node.js and npm are installed:
 ## Installing in Obsidian
 
 1. **Copy Files**: Copy the entire plugin folder to your Obsidian vault's `.obsidian/plugins/` directory
-2. **Enable Plugin**: In Obsidian, go to Settings > Community Plugins and enable "Private AI"
+2. **Enable Plugin**: In Obsidian, go to Settings > Community Plugins and enable "Private Local AI"
 3. **Configure Settings**: Go to the plugin settings and configure your local LLM endpoint
 
 ## Testing a Branch or Pull Request in Your Vault
@@ -76,10 +76,10 @@ node scripts/test-branch.mjs --restore       # back to the store version
 
 Then reload Obsidian (command palette → "Reload app without saving"). If you use the Hot Reload plugin it reloads by itself.
 
-- **Vault:** the script finds the vault that has Private AI installed from Obsidian's vault list. If there are several, pass `--vault "<path>"` once; it's remembered.
+- **Vault:** the script finds the vault that has Private Local AI installed from Obsidian's vault list. If there are several, pass `--vault "<path>"` once; it's remembered.
 - **Your clone is never touched.** Builds happen in a separate git worktree next to the clone (`<clone>-test`), so uncommitted changes are safe. `npm ci` only reruns when `package-lock.json` changed. `--fast` skips the type check.
 - **Store version and settings:** before the first switch, the installed version's files and `data.json` are copied to `~/.private-ai-test-branch/` (outside the vault, so it never syncs). `--restore` puts the files back and keeps your current settings; `--restore-settings` also puts `data.json` back.
-- The dev build shows as "Private AI (dev: pr-64 @abc1234)" in Community plugins, so you can see what's loaded.
+- The dev build shows as "Private Local AI (dev: pr-64 @abc1234)" in Community plugins, so you can see what's loaded.
 
 ## Troubleshooting
 

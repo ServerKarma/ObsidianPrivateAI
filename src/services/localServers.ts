@@ -1,5 +1,5 @@
 /**
- * The local AI servers Private AI knows how to talk to. All of them serve an
+ * The local AI servers Private Local AI knows how to talk to. All of them serve an
  * OpenAI-compatible /v1/chat/completions on this computer; what differs is the
  * default port, how they list models and report capabilities, and what the user
  * clicks or types to start one or download a model.
@@ -44,15 +44,15 @@ const LM_STUDIO: ServerProfile = {
 	startSteps: [
 		'Open **LM Studio** (get it from [lmstudio.ai](https://lmstudio.ai) if it isn\'t installed).',
 		'Click the **Developer** tab on the left and switch the server **Status** to running.',
-		'Check that the port there matches the API endpoint in the Private AI settings (the default is 1234).',
+		'Check that the port there matches the API endpoint in the Private Local AI settings (the default is 1234).',
 	],
 	downloadSteps: (recommended) => [
 		'In LM Studio, click **Discover** (the magnifying glass on the left).',
 		`Search for one of these models and click **Download**:\n${recommended}`,
-		'When the download finishes, come back here and send your message again. Private AI loads the model for you.',
+		'When the download finishes, come back here and send your message again. Private Local AI loads the model for you.',
 	],
-	switchModelHint: 'Load a model that supports tool use in LM Studio, or pick one under **Model** in the Private AI settings.',
-	loadNote: 'You don\'t need to load the model yourself: Private AI uses the model that is loaded, or loads one when you send your first message.',
+	switchModelHint: 'Load a model that supports tool use in LM Studio, or pick one under **Model** in the Private Local AI settings.',
+	loadNote: 'You don\'t need to load the model yourself: Private Local AI uses the model that is loaded, or loads one when you send your first message.',
 	modelName: (name) => name,
 };
 
@@ -64,13 +64,13 @@ const OLLAMA: ServerProfile = {
 	apiKeyHelp: 'Ollama doesn\'t need an API key on this computer. Leave this empty unless you put a proxy that checks a Bearer token in front of it.',
 	startSteps: [
 		'Open the **Ollama** app (get it from [ollama.com](https://ollama.com) if it isn\'t installed), or run `ollama serve` in a terminal.',
-		'Check that the API endpoint in the Private AI settings uses port 11434 (the Ollama default).',
+		'Check that the API endpoint in the Private Local AI settings uses port 11434 (the Ollama default).',
 	],
 	downloadSteps: (recommended) => [
 		`Download one of these models, either from the model picker in the Ollama app or by running \`ollama pull <name>\` in a terminal:\n${recommended}`,
 		'When the download finishes, come back here and send your message again. Ollama loads the model for you.',
 	],
-	switchModelHint: 'Download a model that supports tools with `ollama pull`, then pick it under **Model** in the Private AI settings.',
+	switchModelHint: 'Download a model that supports tools with `ollama pull`, then pick it under **Model** in the Private Local AI settings.',
 	loadNote: 'You don\'t need to load the model yourself: Ollama loads it when you send your first message. For longer chats, raise **Context length** in the Ollama app settings (or set `OLLAMA_CONTEXT_LENGTH`) to 32k or more.',
 	modelName: (name) => OLLAMA_TAGS[name] ?? name,
 };
@@ -83,7 +83,7 @@ const LLAMA_CPP: ServerProfile = {
 	apiKeyHelp: 'Optional. Only needed if you started llama-server with --api-key; enter the same key here.',
 	startSteps: [
 		'Start **llama-server** with a model and tool calling turned on, for example `llama-server -m model.gguf --jinja -c 32768`.',
-		'Check that the API endpoint in the Private AI settings uses its port (the default is 8080).',
+		'Check that the API endpoint in the Private Local AI settings uses its port (the default is 8080).',
 	],
 	downloadSteps: (recommended) => [
 		`llama-server runs the one model you start it with. Download a GGUF of one of these models (for example from Hugging Face) and start llama-server with it:\n${recommended}`,
@@ -102,14 +102,14 @@ const JAN: ServerProfile = {
 	apiKeyHelp: 'If you set an API key in Jan under Settings, Local API Server, enter the same key here.',
 	startSteps: [
 		'Open **Jan** (get it from [jan.ai](https://jan.ai) if it isn\'t installed).',
-		'Go to **Settings**, then **Local API Server**, check that **CORS** is on, and click **Start Server**. If you set an API key there, enter the same key in the Private AI settings.',
-		'Check that the port there matches the API endpoint in the Private AI settings (the default is 1337).',
+		'Go to **Settings**, then **Local API Server**, check that **CORS** is on, and click **Start Server**. If you set an API key there, enter the same key in the Private Local AI settings.',
+		'Check that the port there matches the API endpoint in the Private Local AI settings (the default is 1337).',
 	],
 	downloadSteps: (recommended) => [
 		`In Jan, open the **Hub**, search for one of these models and click **Download**:\n${recommended}`,
 		'Start the model in Jan, then come back here and send your message again.',
 	],
-	switchModelHint: 'Start a model that supports tool use in Jan, or pick one under **Model** in the Private AI settings.',
+	switchModelHint: 'Start a model that supports tool use in Jan, or pick one under **Model** in the Private Local AI settings.',
 	loadNote: 'Start the model in Jan before you chat. Turn on tool use for it in the model settings if Jan asks.',
 	modelName: (name) => name,
 };
@@ -122,13 +122,13 @@ const OPENAI_COMPATIBLE: ServerProfile = {
 	apiKeyHelp: 'Optional API key sent as a Bearer token, if your server asks for one.',
 	startSteps: [
 		'Start your local AI server and load a chat model that supports tool use.',
-		'Check that the API endpoint in the Private AI settings points at its OpenAI-compatible `/v1/chat/completions` address.',
+		'Check that the API endpoint in the Private Local AI settings points at its OpenAI-compatible `/v1/chat/completions` address.',
 	],
 	downloadSteps: (recommended) => [
 		`Download one of these models in your server:\n${recommended}`,
 		'Then come back here and send your message again.',
 	],
-	switchModelHint: 'Load a model that supports tool use in your server, or pick one under **Model** in the Private AI settings.',
+	switchModelHint: 'Load a model that supports tool use in your server, or pick one under **Model** in the Private Local AI settings.',
 	loadNote: 'Load a chat model that supports tool use in your server before you chat.',
 	modelName: (name) => name,
 };

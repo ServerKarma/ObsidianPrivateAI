@@ -224,7 +224,7 @@ export default class LocalLLMPlugin extends Plugin {
 	}
 
 	onunload() {
-		LoggingUtility.log('Unloading Private AI Chat plugin');
+		LoggingUtility.log('Unloading Private Local AI Chat plugin');
 		this.imageProcessing?.abort();
 		void this.shutdown();
 	}
@@ -383,7 +383,7 @@ export default class LocalLLMPlugin extends Plugin {
 					result.empty ? `${result.empty} had no text` : '',
 					result.failed ? `${result.failed} could not be read and will be tried again` : ''
 				].filter(Boolean).join('; ');
-				new Notice(`Private AI read text from ${result.processed} image${result.processed === 1 ? '' : 's'}${details ? ` (${details})` : ''}.`, result.failed ? 8000 : undefined);
+				new Notice(`Private Local AI read text from ${result.processed} image${result.processed === 1 ? '' : 's'}${details ? ` (${details})` : ''}.`, result.failed ? 8000 : undefined);
 			}
 		} catch (error) {
 			LoggingUtility.error('Image processing failed:', error);
@@ -411,7 +411,7 @@ export default class LocalLLMPlugin extends Plugin {
 		if (result.removedFiles.length > 0) {
 			LoggingUtility.log('Removed old embedding files:', result.removedFiles, result.removedFolders);
 			const mb = result.bytesFreed / (1024 * 1024);
-			new Notice(`Private AI no longer uses embeddings. Removed the old search index${mb >= 0.1 ? ` (${mb.toFixed(1)} MB)` : ''}.`);
+			new Notice(`Private Local AI no longer uses embeddings. Removed the old search index${mb >= 0.1 ? ` (${mb.toFixed(1)} MB)` : ''}.`);
 		}
 		return result;
 	}
@@ -565,7 +565,7 @@ class LocalLLMSettingTab extends PluginSettingTab {
 				items: [
 					{
 						name: 'Local server',
-						desc: 'The app that runs the AI model on this computer. Private AI only talks to the server at the endpoint below.',
+						desc: 'The app that runs the AI model on this computer. Private Local AI only talks to the server at the endpoint below.',
 						render: (setting) => {
 							setting.addDropdown(dropdown => {
 								for (const choice of SERVER_CHOICES) dropdown.addOption(choice.type, choice.label);
@@ -874,7 +874,7 @@ class LocalLLMSettingTab extends PluginSettingTab {
 					},
 					{
 						name: 'Report a problem',
-						desc: `Private AI version ${manifest.version}`,
+						desc: `Private Local AI version ${manifest.version}`,
 						render: (setting) => {
 							setting.addButton(button => button
 								.setButtonText('Report a problem')

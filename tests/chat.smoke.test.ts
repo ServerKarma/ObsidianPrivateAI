@@ -78,7 +78,7 @@ describe('Obsidian chat smoke test', () => {
 
     answer({ success: false });
     await view.welcomeReady;
-    expect(text()).toContain('Welcome to Private AI');
+    expect(text()).toContain('Welcome to Private Local AI');
     expect(view.containerEl.querySelectorAll('[data-message-id="welcome"]').length).toBe(1);
   });
 
@@ -99,7 +99,7 @@ describe('Obsidian chat smoke test', () => {
     await view.welcomeReady;
 
     const content = view.containerEl.children[1].textContent ?? '';
-    expect(content).not.toContain('Private AI chat');
+    expect(content).not.toContain('Private Local AI chat');
     expect(view.containerEl.querySelector('.local-llm-chat-header h4')).toBeNull();
     expect(view.containerEl.querySelector('.local-llm-new-chat-button')).not.toBeNull();
     // Settings on the left, History and New chat on the right.

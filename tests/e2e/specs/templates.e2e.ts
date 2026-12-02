@@ -2,7 +2,7 @@ import { browser, expect } from "@wdio/globals";
 import { FakeLmStudio, lastUserText, startFakeLmStudio } from "../support/fakeLmStudio";
 
 /** The "/" prompt template menu of the chat box, in real Obsidian. */
-describe("Private AI prompt templates", function () {
+describe("Private Local AI prompt templates", function () {
     let llm: FakeLmStudio;
     const view = '[data-type="local-llm-chat-view"]';
 

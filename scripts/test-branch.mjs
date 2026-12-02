@@ -12,7 +12,7 @@
  *
  * Options:
  *   --vault <path>       Vault folder. Remembered after the first use. If left out, the script
- *                        looks through Obsidian's vault list for one with Private AI installed.
+ *                        looks through Obsidian's vault list for one with Private Local AI installed.
  *   --fast               Skip the TypeScript type check (esbuild only).
  *   --restore-settings   With --restore, also put back data.json as it was before the first switch.
  *
@@ -23,7 +23,7 @@
  * - The build replaces the installed plugin in place (same plugin id, same settings). Before the
  *   first switch, the store version's files and data.json are copied to a backup folder in your
  *   home directory (not in the vault, so it never syncs), and --restore copies them back.
- * - The plugin shows up in Obsidian as "Private AI (dev: <branch> @<sha>)" so you can see at a
+ * - The plugin shows up in Obsidian as "Private Local AI (dev: <branch> @<sha>)" so you can see at a
  *   glance what's loaded. A .hotreload file is written so the Hot Reload plugin, if you use it,
  *   reloads automatically; otherwise run "Reload app without saving" from the command palette.
  */
@@ -132,11 +132,11 @@ function resolveVault(opts) {
 		const withPlugin = obsidianVaults().filter((v) => fs.existsSync(path.join(v, '.obsidian', 'plugins', PLUGIN_ID)));
 		if (withPlugin.length === 1) {
 			vault = withPlugin[0];
-			console.log(`Found Private AI installed in vault ${vault}`);
+			console.log(`Found Private Local AI installed in vault ${vault}`);
 		} else if (withPlugin.length > 1) {
-			fail(`Private AI is installed in more than one vault. Pick one with --vault:\n  ${withPlugin.join('\n  ')}`);
+			fail(`Private Local AI is installed in more than one vault. Pick one with --vault:\n  ${withPlugin.join('\n  ')}`);
 		} else {
-			fail('Could not find a vault with Private AI installed. Pass --vault "<path to your vault>" once and it will be remembered.');
+			fail('Could not find a vault with Private Local AI installed. Pass --vault "<path to your vault>" once and it will be remembered.');
 		}
 	}
 	vault = path.resolve(vault);
@@ -220,7 +220,7 @@ function install(vault, worktree, target, sha) {
 	}
 	const manifest = readJson(path.join(worktree, 'manifest.json'));
 	if (!manifest || manifest.id !== PLUGIN_ID) fail(`manifest.json on this branch has id "${manifest?.id}", expected "${PLUGIN_ID}".`);
-	manifest.name = `Private AI (dev: ${target.label} @${sha.slice(0, 7)})`;
+	manifest.name = `Private Local AI (dev: ${target.label} @${sha.slice(0, 7)})`;
 	writeJson(path.join(dir, 'manifest.json'), manifest);
 	writeJson(path.join(dir, MARKER), { target: target.label, sha, version: manifest.version, installedAt: new Date().toISOString() });
 	fs.writeFileSync(path.join(dir, '.hotreload'), '');
@@ -234,7 +234,7 @@ function status(vault) {
 	console.log(`Vault:    ${vault}`);
 	if (marker) console.log(`Running:  dev build of ${marker.target} @${marker.sha.slice(0, 7)} (installed ${marker.installedAt})`);
 	else if (manifest) console.log(`Running:  store version ${manifest.version}`);
-	else console.log('Running:  Private AI is not installed in this vault');
+	else console.log('Running:  Private Local AI is not installed in this vault');
 	if (backup) console.log(`Backup:   store version ${backup.version}, saved ${backup.savedAt}`);
 }
 

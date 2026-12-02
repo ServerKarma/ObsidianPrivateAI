@@ -60,7 +60,7 @@ describe('ReviewModal', () => {
 
 	it('shows the ask with the chat count', () => {
 		const { modal } = open();
-		expect(modal.contentEl.textContent).toContain('Enjoying Private AI?');
+		expect(modal.contentEl.textContent).toContain('Enjoying Private Local AI?');
 		expect(modal.contentEl.textContent).toContain('answered 7 of your questions');
 	});
 

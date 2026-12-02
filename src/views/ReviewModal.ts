@@ -23,10 +23,10 @@ export class ReviewModal extends Modal {
 		contentEl.empty();
 
 		contentEl.createDiv({ cls: 'local-llm-review-modal-stars', text: '★★★★★' });
-		contentEl.createEl('h2', { cls: 'local-llm-review-modal-title', text: 'Enjoying Private AI?' });
+		contentEl.createEl('h2', { cls: 'local-llm-review-modal-title', text: 'Enjoying Private Local AI?' });
 		contentEl.createEl('p', {
 			cls: 'local-llm-review-modal-body',
-			text: `Private AI has answered ${this.successfulChats} of your questions, all on your own machine. ` +
+			text: `Private Local AI has answered ${this.successfulChats} of your questions, all on your own machine. ` +
 				'It is built by one developer, and reviews are how other Obsidian users find it.'
 		});
 		contentEl.createEl('p', {

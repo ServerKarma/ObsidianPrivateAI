@@ -211,7 +211,7 @@ export async function openPluginSettings(): Promise<void> {
         await browser.pause(800);
         await caption(lastCaption, 0);
     }
-    const tab = browser.$("(//div[contains(@class,'vertical-tab-nav-item')][normalize-space()='Private AI'])[1]");
+    const tab = browser.$("(//div[contains(@class,'vertical-tab-nav-item')][normalize-space()='Private Local AI'])[1]");
     await tab.waitForExist({ timeout: 10000 });
     await click(tab, 1000);
 }

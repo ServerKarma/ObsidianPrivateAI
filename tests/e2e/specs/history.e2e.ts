@@ -2,7 +2,7 @@ import { browser, expect } from "@wdio/globals";
 import { FakeLmStudio, lastUserText, startFakeLmStudio } from "../support/fakeLmStudio";
 
 /** Saved chats: the History button lists them and reopens one with its messages, in real Obsidian. */
-describe("Private AI chat history", function () {
+describe("Private Local AI chat history", function () {
     let llm: FakeLmStudio;
     const view = '[data-type="local-llm-chat-view"]';
     const question = "Remember the history-eval-marker please";

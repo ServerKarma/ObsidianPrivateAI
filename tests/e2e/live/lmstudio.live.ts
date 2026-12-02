@@ -15,7 +15,7 @@ import { chatModels, isRunning, LiveModel, LMSTUDIO_CHAT_ENDPOINT, LMSTUDIO_URL,
  *   - a chat model without tool support   (or name one in LIVE_NO_TOOLS_MODEL)
  *   - a chat model without vision         (or name one in LIVE_NO_VISION_MODEL)
  */
-describe("Private AI with a real LM Studio", function () {
+describe("Private Local AI with a real LM Studio", function () {
     this.timeout(15 * 60 * 1000);
     const LOAD_AND_ANSWER = 8 * 60 * 1000;
 
@@ -145,7 +145,7 @@ describe("Private AI with a real LM Studio", function () {
 
         await processOneImage("Attachments/live-vision.png");
         // A 1x1 image has no text; what matters is that the model was asked and no vision warning appeared.
-        const notice = await waitForNotice(/Private AI read text from \d+ image/, LOAD_AND_ANSWER);
+        const notice = await waitForNotice(/Private Local AI read text from \d+ image/, LOAD_AND_ANSWER);
         expect(notice).not.toContain("could not be read");
         const warned = await browser.execute(() => Array.from(document.querySelectorAll(".notice")).some((n) => /can't read images|Vision model required/.test(n.textContent ?? "")));
         expect(warned).toBe(false);

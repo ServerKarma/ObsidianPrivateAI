@@ -1,6 +1,6 @@
 import { browser, expect } from "@wdio/globals";
 
-describe("Private AI plugin in real Obsidian (spike)", function () {
+describe("Private Local AI plugin in real Obsidian (spike)", function () {
     it("loads the plugin", async function () {
         const loaded = await browser.executeObsidian(({ app }) => {
             return !!(app as any).plugins.plugins["private-ai"];
