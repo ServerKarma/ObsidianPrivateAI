@@ -105,6 +105,8 @@ describe('Obsidian chat smoke test', () => {
     // Settings on the left, History and New chat on the right.
     const buttons = [...view.containerEl.querySelectorAll('.local-llm-header-buttons > button')].map((b) => b.className);
     expect(buttons).toEqual(['local-llm-settings-button', 'local-llm-history-button', 'local-llm-new-chat-button']);
+    // Settings shows a hamburger (menu) icon, not a gear.
+    expect(view.containerEl.querySelector('.local-llm-settings-button')?.getAttribute('data-icon')).toBe('menu');
     // A working server gets no greeting bubble; the hint lives in the message box.
     expect(content).not.toContain("Where should we start?");
     expect(view.containerEl.querySelectorAll('.local-llm-message').length).toBe(0);
