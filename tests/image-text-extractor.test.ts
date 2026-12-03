@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LLMService } from '../src/services/LLMService';
-import { ImageTextExtractor } from '../src/services/ImageTextExtractor';
+import { IMAGE_INDEX_PROMPT, ImageTextExtractor } from '../src/services/ImageTextExtractor';
 import { ImageTextCache } from '../src/agent/obsidian/ImageTextCache';
 import { imageResultMessage } from '../src/services/modelGuidance';
 
@@ -68,7 +68,7 @@ describe('ImageTextExtractor', () => {
 		const payload = sentPayload();
 		expect(payload.model).toBe('gemma-vision');
 		const content = payload.messages.at(-1).content;
-		expect(content[0]).toMatchObject({ type: 'text' });
+		expect(content[0]).toEqual({ type: 'text', text: IMAGE_INDEX_PROMPT });
 		expect(content[1].type).toBe('image_url');
 		const url: string = content[1].image_url.url;
 		expect(url.startsWith('data:image/png;base64,')).toBe(true);
@@ -98,15 +98,28 @@ describe('ImageTextExtractor', () => {
 		expect(Buffer.from(url.split(',')[1], 'base64').equals(Buffer.from(big))).toBe(true);
 	});
 
-	it('reports "no text" when the model looked and found none, without marking it failed', async () => {
-		global.__requestUrlMock.mockResolvedValue(reply('No text found in image.'));
+	it('asks for both the text and a detailed description of the image', () => {
+		expect(IMAGE_INDEX_PROMPT).toMatch(/^Text:$/m);
+		expect(IMAGE_INDEX_PROMPT).toMatch(/^Description:$/m);
+		expect(IMAGE_INDEX_PROMPT).toMatch(/detailed description/);
+	});
+
+	it('keeps the description of an image with no text', async () => {
+		const answer = 'Text:\nNone\n\nDescription:\nA photo of a golden retriever on a beach at sunset.';
+		global.__requestUrlMock.mockResolvedValue(reply(answer));
+		const result = await extractor().extractTextFromImage(imageFile('dog.jpg'));
+		expect(result).toEqual({ success: true, extractedText: answer });
+	});
+
+	it('records nothing, without marking it failed, when the model says it cannot see the image', async () => {
+		global.__requestUrlMock.mockResolvedValue(reply('I cannot see any image.'));
 		const result = await extractor().extractTextFromImage(imageFile('sunset.png'));
 		expect(result.success).toBe(false);
 		expect(result.failed).toBeUndefined();
 	});
 
-	it('keeps a long transcription that happens to mention "no text found"', async () => {
-		const long = `Troubleshooting guide. ${'Step: check the cable. '.repeat(12)} If no text found on screen, restart.`;
+	it('keeps a long description that happens to mention "cannot see"', async () => {
+		const long = `Text:\nTroubleshooting guide. ${'Step: check the cable. '.repeat(12)} If you cannot see the screen, restart.\n\nDescription:\nA printed help sheet.`;
 		global.__requestUrlMock.mockResolvedValue(reply(long));
 		const result = await extractor().extractTextFromImage(imageFile('guide.png'));
 		expect(result).toEqual({ success: true, extractedText: long });
@@ -137,7 +150,7 @@ describe('ImageTextExtractor', () => {
 	it('reads real images end to end into the search cache', async () => {
 		global.__requestUrlMock.mockImplementation(async (req: { body: string }) => {
 			const url: string = JSON.parse(req.body).messages.at(-1).content[1].image_url.url;
-			return reply(url.startsWith('data:image/jpeg') ? 'Feelings chart: HAPPY SAD ANGRY' : 'No text found in image.');
+			return reply(url.startsWith('data:image/jpeg') ? 'Text:\nHAPPY SAD ANGRY\n\nDescription:\nA feelings chart with colored columns.' : 'I cannot see any image.');
 		});
 		const app = fakeApp();
 		const cache = new ImageTextCache(app, 'plugin/image-text-cache.json');
@@ -151,16 +164,16 @@ describe('ImageTextExtractor', () => {
 		// A second run has nothing new to read, and says so rather than looking like a failure.
 		const second = await cache.process(files, new ImageTextExtractor(llm, app));
 		expect(second).toEqual({ processed: 0, empty: 0, failed: 0, alreadyRead: 2 });
-		expect(imageResultMessage(second)).toBe('All 2 images already have their text read, so search can find it. Only new or changed images are read again.');
+		expect(imageResultMessage(second)).toBe('All 2 images are already read and described, so search can find them. Only new or changed images are read again.');
 	});
 });
 
 describe('imageResultMessage', () => {
 	it('summarises a run that read new images', () => {
 		expect(imageResultMessage({ processed: 3, empty: 1, failed: 2, alreadyRead: 1 })).toBe(
-			'Private Local AI read text from 3 images (1 had no text; 2 could not be read and will be tried again; 1 was already read).',
+			'Private Local AI read and described 3 images (1 gave nothing to index; 2 could not be read and will be tried again; 1 was already read).',
 		);
-		expect(imageResultMessage({ processed: 1, empty: 0, failed: 0, alreadyRead: 0 })).toBe('Private Local AI read text from 1 image.');
+		expect(imageResultMessage({ processed: 1, empty: 0, failed: 0, alreadyRead: 0 })).toBe('Private Local AI read and described 1 image.');
 	});
 
 	it('says when the vault has no images to read', () => {

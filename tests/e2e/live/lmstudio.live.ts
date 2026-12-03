@@ -145,7 +145,7 @@ describe("Private Local AI with a real LM Studio", function () {
 
         await processOneImage("Attachments/live-vision.png");
         // A 1x1 image has no text; what matters is that the model was asked and no vision warning appeared.
-        const notice = await waitForNotice(/Private Local AI read text from \d+ image/, LOAD_AND_ANSWER);
+        const notice = await waitForNotice(/Private Local AI read and described \d+ image/, LOAD_AND_ANSWER);
         expect(notice).not.toContain("could not be read");
         const warned = await browser.execute(() => Array.from(document.querySelectorAll(".notice")).some((n) => /can't read images|Vision model required/.test(n.textContent ?? "")));
         expect(warned).toBe(false);

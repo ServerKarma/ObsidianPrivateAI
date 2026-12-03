@@ -20,6 +20,18 @@ export interface VisionModelCapabilities {
 	description?: string;
 }
 
+/**
+ * Asks the vision model for both the words in an image and a detailed description of it,
+ * so keyword search finds an image by what it shows as well as what it says.
+ */
+export const IMAGE_INDEX_PROMPT = `This image is from my notes. Index it so I can find it later with keyword search. Reply in exactly this format and add nothing else:
+
+Text:
+Every piece of text visible in the image, transcribed exactly. Keep line breaks, lists and table rows. Write "None" if there is no text.
+
+Description:
+A detailed description of the image. Say what kind of image it is (photo, screenshot, chart, diagram, receipt, handwritten note, whiteboard, document and so on). Describe the main subjects, people, objects, animals, places, brands, colors, layout and setting. For charts, tables or diagrams, say what they show and the key values or labels. End with the likely purpose or context of the image. Use plain, specific words someone might search for.`;
+
 export class ImageTextExtractor {
 	private llmService: LLMService;
 	private app: App;
@@ -102,8 +114,7 @@ export class ImageTextExtractor {
 			// Read the image file as base64
 			const imageData = await this.readImageAsBase64(imageFile);
 
-			// Create a vision prompt for text extraction
-			const visionPrompt = `Please extract all the text content from this image. Return only the extracted text, formatted clearly and preserving the structure. If there are multiple text elements, separate them with line breaks. If no text is found, respond with "No text found in image."`;
+			const visionPrompt = IMAGE_INDEX_PROMPT;
 
 			// Send vision message with image and prompt
 			const response = await this.llmService.sendVisionMessage(visionPrompt, imageData);
@@ -118,14 +129,14 @@ export class ImageTextExtractor {
 				};
 			}
 
-			// Only a short reply can be a "no text" verdict; a long one that happens to
-			// contain these words is a transcription.
+			// Only a short reply can be a "can't see it" verdict; a long one that happens to
+			// contain these words is a description.
 			const lower = text.toLowerCase();
-			if (text.length < 200 && (lower.includes('no text found') || lower.includes('cannot see'))) {
+			if (text.length < 200 && (lower.includes('cannot see') || lower.includes("can't see") || lower.includes('does not support vision'))) {
 				return {
 					success: false,
 					extractedText: '',
-					error: 'No text could be extracted from the image'
+					error: 'The model could not see the image'
 				};
 			}
 

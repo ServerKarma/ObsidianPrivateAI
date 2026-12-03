@@ -182,7 +182,7 @@ export default class LocalLLMPlugin extends Plugin {
 
 		this.addCommand({
 			id: 'process-images',
-			name: 'Read text from images now',
+			name: 'Read and describe images now',
 			callback: () => {
 				void this.processImages(false);
 			}
@@ -341,7 +341,7 @@ export default class LocalLLMPlugin extends Plugin {
 	/** Reads text out of images with the vision model so search can find it. */
 	async processImages(background: boolean): Promise<void> {
 		if (this.imageProcessing) {
-			if (!background) new Notice('Image text extraction is already running.');
+			if (!background) new Notice('Images are already being read.');
 			return;
 		}
 		const controller = new AbortController();
@@ -372,12 +372,12 @@ export default class LocalLLMPlugin extends Plugin {
 			// Servers that don't report capabilities are asked to describe a test image instead.
 			if (!visionKnown && !(await extractor.checkVisionCapabilities())?.supportsVision) {
 				if (!background) {
-					new Notice(`Vision model required: load a vision model (like Gemma 4) in ${serverProfile(this.settings.serverType).name} to read text from images.`, 8000);
+					new Notice(`Vision model required: load a vision model (like Gemma 4) in ${serverProfile(this.settings.serverType).name} to read and describe images.`, 8000);
 				}
 				return;
 			}
 			const result = await this.agentRuntime.processImages(extractor, (done, total, path) => {
-				LoggingUtility.log(`Reading image text ${done}/${total}: ${path}`);
+				LoggingUtility.log(`Reading image ${done}/${total}: ${path}`);
 			}, controller.signal, !background); // a manual run also re-reads images that had no text
 			if (!background || result.processed > 0) {
 				new Notice(imageResultMessage(result), result.failed ? 8000 : undefined);
@@ -559,7 +559,7 @@ class LocalLLMSettingTab extends PluginSettingTab {
 			? 'None yet.'
 			: `${names.length} saved: ${names.slice(0, 4).map(n => '/' + n).join(', ')}${names.length > 4 ? ', …' : ''}`;
 		const imageCache = this.plugin.agentRuntime?.imageCache;
-		const imagesDesc = () => `Read text from new or changed images now, and try again on images where none was found. ${imageCache ? `Text found in ${imageCache.withTextCount} of ${imageCache.count} images read so far.` : ''}`;
+		const imagesDesc = () => `Read and describe new or changed images now, and try again on images that gave nothing. ${imageCache ? `${imageCache.withTextCount} of ${imageCache.count} images are searchable so far.` : ''}`;
 
 		return [
 			{
@@ -801,11 +801,11 @@ class LocalLLMSettingTab extends PluginSettingTab {
 			},
 			{
 				type: 'group',
-				heading: 'Image text',
+				heading: 'Images',
 				items: [
 					{
-						name: 'Read text from images',
-						desc: 'Use a vision-capable model to read the text in your images once, so searches can find it. Results are cached in the plugin folder. Requires a vision model such as Gemma 4.',
+						name: 'Read and describe images',
+						desc: 'Use a vision-capable model to read the text in your images and describe what they show in detail, once, so searches can find them. Results are cached in the plugin folder. Requires a vision model such as Gemma 4.',
 						render: (setting) => {
 							setting.addToggle(toggle => toggle
 								.setValue(settings.enableImageTextExtraction)

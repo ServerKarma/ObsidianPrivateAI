@@ -65,7 +65,7 @@ You need Obsidian on a Mac or Windows computer, and a local AI server to run the
 
 Private Local AI reads which models are downloaded, which one is loaded, whether it can use tools and images, and its context length from LM Studio, Ollama and llama.cpp. For other servers it uses the model you pick and assumes an 8k context.
 
-Pick a model that supports tool use and, to read text in images, vision. These run on an Apple-silicon MacBook (M1 or later):
+Pick a model that supports tool use and, to read and describe images, vision. These run on an Apple-silicon MacBook (M1 or later):
 
 - **Gemma 4 E4B** (recommended) for 16 GB of memory or more
 - **Gemma 4 E2B** for 8 GB of memory, such as a base MacBook Air M1
@@ -88,7 +88,7 @@ Changes to your vault always wait for you. The dialog shows exactly what will be
 
 - **Open note context**: The AI knows which notes you have open, so you can ask about "this note".
 - **Find by tag**: Ask about your `#meeting` notes and the AI limits its search to notes with that tag.
-- **Text in images**: Optionally, a local vision model reads the text in your images once so searches can find it. The results are cached in the plugin folder.
+- **Images**: Optionally, a local vision model reads the text in your images and describes what they show in detail, once, so searches can find them by either. The results are cached in the plugin folder.
 - **Chat history**: Reopen earlier chats from the History button and pick up where you left off.
 - **Prompt templates**: Save prompts you use often as notes in a `Prompts` folder, then type `/` in the chat box to pick one. Manage them from a window in settings, or edit them like any other note.
 - **Your preferences**: Tell the AI how you'd like it to respond, once, in settings.

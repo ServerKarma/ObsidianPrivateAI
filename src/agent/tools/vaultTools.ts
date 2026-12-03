@@ -137,7 +137,7 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 			name: 'search_notes',
 			title: 'Search notes',
 			description:
-				'Ranked keyword search (BM25) over every note, and over text extracted from images. ' +
+				'Ranked keyword search (BM25) over every note, and over the text and detailed descriptions of images. ' +
 				'Returns paths with a snippet. Search before reading. If results look wrong, try synonyms or related words and search again.',
 			inputSchema: schema(
 				{
@@ -157,7 +157,7 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 						: 'No matching notes. Try different or fewer keywords, or grep_notes for an exact phrase.';
 				}
 				return hits
-					.map((h, i) => `${i + 1}. ${h.path}${h.kind === 'image' ? ' [image text]' : ''} (score ${h.score})\n   ${h.snippet}`)
+					.map((h, i) => `${i + 1}. ${h.path}${h.kind === 'image' ? ' [image: text and description]' : ''} (score ${h.score})\n   ${h.snippet}`)
 					.join('\n');
 			},
 		},
