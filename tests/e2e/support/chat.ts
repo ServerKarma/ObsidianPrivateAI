@@ -78,7 +78,7 @@ export async function waitForNotice(pattern: RegExp, timeout = 30000): Promise<s
     return found;
 }
 
-/** Puts a small PNG in the vault and runs "Read text from images now" the way the settings button does. */
+/** Puts a small PNG in the vault and runs "Read and describe images now" the way the settings button does. */
 export async function processOneImage(path: string): Promise<void> {
     await browser.executeObsidian(async ({ app }, imagePath) => {
         // A 1x1 PNG: enough to be an image the plugin wants to read.

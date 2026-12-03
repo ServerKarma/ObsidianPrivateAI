@@ -69,9 +69,9 @@ describe("Private Local AI when the server or model can't be used", function () 
             expect(reply).toContain("Developer");
         });
 
-        it("says so when asked to read image text", async function () {
+        it("says so when asked to read images", async function () {
             await processOneImage("Attachments/offline.png");
-            expect(await waitForNotice(/LM Studio isn't running/)).toContain("Can't read image text");
+            expect(await waitForNotice(/LM Studio isn't running/)).toContain("Can't read images");
         });
     });
 

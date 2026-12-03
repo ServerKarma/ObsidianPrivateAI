@@ -6,9 +6,11 @@ interface CacheEntry {
 	mtime: number;
 	size: number;
 	text: string;
+	/** Read with the prompt that also describes the image. Older entries hold text only and are read again. */
+	described?: boolean;
 }
 
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 
 interface CacheFile {
 	version: number;
@@ -35,7 +37,7 @@ export interface ImageProcessResult {
 }
 
 /**
- * Text that a vision model read out of images, kept in one JSON file in the
+ * Text and a detailed description that a vision model read out of images, kept in one JSON file in the
  * plugin folder (keyed by image path, invalidated by mtime/size). Feeds the
  * BM25 index so image content is searchable without embeddings.
  */
@@ -52,7 +54,8 @@ export class ImageTextCache implements ExtraTextProvider {
 				const entries = parsed?.entries ?? {};
 				// Version 1 also recorded failed requests as "no text", which then were never
 				// retried. Those can't be told apart from real blanks, so read them all again.
-				this.entries = parsed?.version === CACHE_VERSION
+				// Version 2 entries are text only: they stay searchable until they are read again with a description.
+				this.entries = parsed?.version === CACHE_VERSION || parsed?.version === 2
 					? entries
 					: Object.fromEntries(Object.entries(entries).filter(([, e]) => !!e?.text));
 			}
@@ -76,12 +79,12 @@ export class ImageTextCache implements ExtraTextProvider {
 		return entry.text || undefined;
 	}
 
-	/** Images whose text is missing or stale; with `retryEmpty`, also those where no text was found. */
+	/** Images whose text is missing, stale or has no description yet; with `retryEmpty`, also those where nothing was found. */
 	pending(files: TFile[], retryEmpty = false): TFile[] {
 		return files.filter((f) => {
 			if (!isImage(f)) return false;
 			const e = this.entries[f.path];
-			return !e || e.mtime !== f.stat.mtime || e.size !== f.stat.size || (retryEmpty && !e.text);
+			return !e || !e.described || e.mtime !== f.stat.mtime || e.size !== f.stat.size || (retryEmpty && !e.text);
 		});
 	}
 
@@ -114,7 +117,7 @@ export class ImageTextCache implements ExtraTextProvider {
 				continue;
 			}
 			// "No text" is recorded too, so a blank image isn't re-read until it changes.
-			this.entries[file.path] = { mtime: file.stat.mtime, size: file.stat.size, text };
+			this.entries[file.path] = { mtime: file.stat.mtime, size: file.stat.size, text, described: true };
 			if (text) processed++;
 			else empty++;
 			this.scheduleSave();

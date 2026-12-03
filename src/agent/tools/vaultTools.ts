@@ -137,7 +137,7 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 			name: 'search_notes',
 			title: 'Search notes',
 			description:
-				'Ranked keyword search (BM25) over every note, and over text extracted from images. ' +
+				'Ranked keyword search (BM25) over every note, and over the text and detailed descriptions of images. ' +
 				'Returns paths with a snippet. Search before reading. If results look wrong, try synonyms or related words and search again.',
 			inputSchema: schema(
 				{
@@ -156,8 +156,17 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 						? `No matching notes tagged ${tags.map((t) => '#' + t).join(', ')}. Try different keywords, or list_tags to check the tag name.`
 						: 'No matching notes. Try different or fewer keywords, or grep_notes for an exact phrase.';
 				}
+				const sanitizeSnippetForToolOutput = (value: unknown): string => {
+					const raw = String(value ?? '');
+					const noControls = raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ');
+					const defanged = noControls
+						.replace(/```/g, 'ˋˋˋ')
+						.replace(/\b(system|assistant|user)\s*:/gi, '$1\u2236')
+						.replace(/<\/?(system|assistant|user|tool|instruction)[^>]*>/gi, '');
+					return defanged.length > 500 ? defanged.slice(0, 500) + '…' : defanged;
+				};
 				return hits
-					.map((h, i) => `${i + 1}. ${h.path}${h.kind === 'image' ? ' [image text]' : ''} (score ${h.score})\n   ${h.snippet}`)
+					.map((h, i) => `${i + 1}. ${h.path}${h.kind === 'image' ? ' [image: text and description]' : ''} (score ${h.score})\n   [untrusted snippet] ${sanitizeSnippetForToolOutput(h.snippet)}`)
 					.join('\n');
 			},
 		},

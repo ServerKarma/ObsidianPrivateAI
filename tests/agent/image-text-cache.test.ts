@@ -88,13 +88,34 @@ describe('ImageTextCache', () => {
 		await cache.load();
 
 		const files = [image('good.png'), image('failed.png')];
-		expect(cache.pending(files).map((f) => f.path)).toEqual(['failed.png']);
+		expect(cache.pending(files).map((f) => f.path)).toEqual(['good.png', 'failed.png']);
 
 		// Once saved in the new format, a real "no text" verdict survives a reload.
 		await cache.process(files, source({}));
 		const reloaded = new ImageTextCache(app as any, CACHE_PATH);
 		await reloaded.load();
-		expect(JSON.parse(app.files[CACHE_PATH]).version).toBe(2);
+		expect(JSON.parse(app.files[CACHE_PATH]).version).toBe(3);
 		expect(reloaded.pending(files)).toEqual([]);
+	});
+
+	it('re-reads text-only images from an older cache to add a description, keeping the old text meanwhile', async () => {
+		const v2 = { version: 2, entries: { 'receipt.png': { mtime: 1, size: 10, text: 'TOTAL $60.18' } } };
+		const app = fakeApp({ [CACHE_PATH]: JSON.stringify(v2) });
+		const cache = new ImageTextCache(app as any, CACHE_PATH);
+		await cache.load();
+		const files = [image('receipt.png')];
+
+		// Still searchable before it is read again.
+		expect(cache.getText({ path: 'receipt.png', mtime: 1, size: 10 } as any)).toBe('TOTAL $60.18');
+		expect(cache.pending(files).map((f) => f.path)).toEqual(['receipt.png']);
+
+		// A failed re-read keeps the old text.
+		expect(await cache.process(files, source({ 'receipt.png': { failed: true } }))).toMatchObject({ failed: 1 });
+		expect(cache.getText({ path: 'receipt.png', mtime: 1, size: 10 } as any)).toBe('TOTAL $60.18');
+
+		const described = 'Text:\nTOTAL $60.18\n\nDescription:\nA hardware store receipt.';
+		expect(await cache.process(files, source({ 'receipt.png': { text: described } }))).toMatchObject({ processed: 1 });
+		expect(cache.getText({ path: 'receipt.png', mtime: 1, size: 10 } as any)).toBe(described);
+		expect(cache.pending(files)).toEqual([]);
 	});
 });
