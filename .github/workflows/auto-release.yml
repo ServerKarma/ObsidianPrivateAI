@@ -75,6 +75,7 @@ jobs:
             styles.css
 
       - name: Commit the version bump
+        id: bump
         if: steps.version.outputs.skip != 'true' && steps.version.outputs.bumped == 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -83,10 +84,20 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add manifest.json package.json
           git commit -m "Bump version to ${VERSION}"
-          git push origin HEAD:main
+          if ! git push origin HEAD:main; then
+            # Another merge landed on main while this run was building. That push has
+            # its own run, queued behind this one, which releases these changes too.
+            git fetch origin main
+            if [ "$(git rev-parse FETCH_HEAD)" != "${GITHUB_SHA}" ]; then
+              echo "::notice::main moved on past ${GITHUB_SHA}; the newer push's run releases this change."
+              echo "superseded=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            exit 1
+          fi
 
       - name: Tag and publish the release
-        if: steps.version.outputs.skip != 'true'
+        if: steps.version.outputs.skip != 'true' && steps.bump.outputs.superseded != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.version.outputs.version }}
