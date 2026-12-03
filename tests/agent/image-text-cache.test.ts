@@ -42,11 +42,11 @@ describe('ImageTextCache', () => {
 		const files = [image('a.png'), image('b.png'), image('c.png')];
 
 		const first = await cache.process(files, source({ 'a.png': { text: 'receipt total 12' }, 'b.png': { failed: true }, 'c.png': { throws: true } }));
-		expect(first).toEqual({ processed: 1, empty: 0, failed: 2 });
+		expect(first).toEqual({ processed: 1, empty: 0, failed: 2, alreadyRead: 0 });
 		expect(cache.pending(files).map((f) => f.path)).toEqual(['b.png', 'c.png']);
 
 		const retry = source({ 'b.png': { text: 'invoice 42' }, 'c.png': { text: 'whiteboard notes' } });
-		expect(await cache.process(files, retry)).toEqual({ processed: 2, empty: 0, failed: 0 });
+		expect(await cache.process(files, retry)).toEqual({ processed: 2, empty: 0, failed: 0, alreadyRead: 1 });
 		expect(retry.calls).toEqual(['b.png', 'c.png']);
 		expect(cache.getText({ path: 'b.png', mtime: 1, size: 10 } as any)).toBe('invoice 42');
 		expect(cache.withTextCount).toBe(3);
@@ -56,15 +56,15 @@ describe('ImageTextCache', () => {
 		const cache = new ImageTextCache(fakeApp() as any, CACHE_PATH);
 		const files = [image('photo.jpg')];
 
-		expect(await cache.process(files, source({}))).toEqual({ processed: 0, empty: 1, failed: 0 });
+		expect(await cache.process(files, source({}))).toEqual({ processed: 0, empty: 1, failed: 0, alreadyRead: 0 });
 		expect(cache.pending(files)).toEqual([]);
 
 		const background = source({ 'photo.jpg': { text: 'now readable' } });
-		expect(await cache.process(files, background)).toEqual({ processed: 0, empty: 0, failed: 0 });
+		expect(await cache.process(files, background)).toEqual({ processed: 0, empty: 0, failed: 0, alreadyRead: 1 });
 		expect(background.calls).toEqual([]);
 
 		const manual = source({ 'photo.jpg': { text: 'now readable' } });
-		expect(await cache.process(files, manual, undefined, undefined, true)).toEqual({ processed: 1, empty: 0, failed: 0 });
+		expect(await cache.process(files, manual, undefined, undefined, true)).toEqual({ processed: 1, empty: 0, failed: 0, alreadyRead: 0 });
 		expect(cache.pending(files, true)).toEqual([]);
 	});
 

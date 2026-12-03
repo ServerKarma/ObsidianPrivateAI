@@ -3,7 +3,7 @@ import { ChatView } from './views/ChatView';
 import { LoggingUtility } from './utils/LoggingUtility';
 import { AgentRuntime } from './agent/obsidian/AgentRuntime';
 import { ChatAgentError, PiChatAgent } from './agent/pi/PiChatAgent';
-import { imagesUnavailableMessage, noModelsMessage, noToolSupportMessage, noVisionMessage, serverOfflineMessage, smallContextMessage } from './services/modelGuidance';
+import { imageResultMessage, imagesUnavailableMessage, noModelsMessage, noToolSupportMessage, noVisionMessage, serverOfflineMessage, smallContextMessage } from './services/modelGuidance';
 import { guessServerType, isPresetEndpoint, isServerType, SERVER_CHOICES, ServerType, serverProfile } from './services/localServers';
 import { remoteServerWarning } from './services/serverLocation';
 import { ImageTextExtractor } from './services/ImageTextExtractor';
@@ -380,11 +380,7 @@ export default class LocalLLMPlugin extends Plugin {
 				LoggingUtility.log(`Reading image text ${done}/${total}: ${path}`);
 			}, controller.signal, !background); // a manual run also re-reads images that had no text
 			if (!background || result.processed > 0) {
-				const details = [
-					result.empty ? `${result.empty} had no text` : '',
-					result.failed ? `${result.failed} could not be read and will be tried again` : ''
-				].filter(Boolean).join('; ');
-				new Notice(`Private Local AI read text from ${result.processed} image${result.processed === 1 ? '' : 's'}${details ? ` (${details})` : ''}.`, result.failed ? 8000 : undefined);
+				new Notice(imageResultMessage(result), result.failed ? 8000 : undefined);
 			}
 		} catch (error) {
 			LoggingUtility.error('Image processing failed:', error);
@@ -563,6 +559,7 @@ class LocalLLMSettingTab extends PluginSettingTab {
 			? 'None yet.'
 			: `${names.length} saved: ${names.slice(0, 4).map(n => '/' + n).join(', ')}${names.length > 4 ? ', …' : ''}`;
 		const imageCache = this.plugin.agentRuntime?.imageCache;
+		const imagesDesc = () => `Read text from new or changed images now, and try again on images where none was found. ${imageCache ? `Text found in ${imageCache.withTextCount} of ${imageCache.count} images read so far.` : ''}`;
 
 		return [
 			{
@@ -820,7 +817,7 @@ class LocalLLMSettingTab extends PluginSettingTab {
 					},
 					{
 						name: 'Process images now',
-						desc: `Read text from new or changed images now, and try again on images where none was found. ${imageCache ? `Text found in ${imageCache.withTextCount} of ${imageCache.count} images read so far.` : ''}`,
+						desc: imagesDesc(),
 						render: (setting) => {
 							setting.addButton(button => button
 								.setButtonText('Process images')
@@ -833,6 +830,7 @@ class LocalLLMSettingTab extends PluginSettingTab {
 									} finally {
 										button.setButtonText('Process images');
 										button.setDisabled(false);
+										setting.setDesc(imagesDesc());
 									}
 								}));
 						},
