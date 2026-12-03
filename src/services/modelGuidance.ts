@@ -90,6 +90,31 @@ export function imagesUnavailableMessage(reason: 'offline' | 'no-models', server
 		: `Can't read image text: ${p.name} has no model downloaded. Download a vision model such as ${p.modelName(RECOMMENDED_MODELS[0].name)} first.`;
 }
 
+/** Counts from one image text run (see ImageTextCache.process). */
+export interface ImageRunCounts {
+	processed: number;
+	empty: number;
+	failed: number;
+	alreadyRead: number;
+}
+
+const images = (n: number) => `${n} image${n === 1 ? '' : 's'}`;
+
+/** Notice text after reading image text, so a run with nothing new to read doesn't look like a failure. */
+export function imageResultMessage(r: ImageRunCounts): string {
+	if (r.processed + r.empty + r.failed === 0) {
+		return r.alreadyRead > 0
+			? `All ${images(r.alreadyRead)} already have their text read, so search can find it. Only new or changed images are read again.`
+			: 'No images to read: this vault has no PNG, JPG, GIF, WebP, BMP or TIFF images outside excluded folders.';
+	}
+	const details = [
+		r.empty ? `${r.empty} had no text` : '',
+		r.failed ? `${r.failed} could not be read and will be tried again` : '',
+		r.alreadyRead ? `${r.alreadyRead} ${r.alreadyRead === 1 ? 'was' : 'were'} already read` : '',
+	].filter(Boolean).join('; ');
+	return `Private Local AI read text from ${images(r.processed)}${details ? ` (${details})` : ''}.`;
+}
+
 /**
  * Shown once per server and model when the context it is loaded with is too small for the
  * agent: its instructions and tools alone take a few thousand tokens.

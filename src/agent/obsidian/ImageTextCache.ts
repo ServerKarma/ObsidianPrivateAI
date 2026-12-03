@@ -30,6 +30,8 @@ export interface ImageProcessResult {
 	empty: number;
 	/** Images that could not be read this time; they are tried again on the next run. */
 	failed: number;
+	/** Images that already had their text read on an earlier run, so were left alone. */
+	alreadyRead: number;
 }
 
 /**
@@ -91,6 +93,7 @@ export class ImageTextCache implements ExtraTextProvider {
 		retryEmpty = false,
 	): Promise<ImageProcessResult> {
 		const todo = this.pending(files, retryEmpty);
+		const alreadyRead = files.filter(isImage).length - todo.length;
 		let processed = 0;
 		let empty = 0;
 		let failed = 0;
@@ -118,7 +121,7 @@ export class ImageTextCache implements ExtraTextProvider {
 		}
 		onProgress?.(todo.length, todo.length, '');
 		await this.save();
-		return { processed, empty, failed };
+		return { processed, empty, failed, alreadyRead };
 	}
 
 	/** Drops entries for images that no longer exist. */
