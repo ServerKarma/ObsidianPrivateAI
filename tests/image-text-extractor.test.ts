@@ -102,6 +102,8 @@ describe('ImageTextExtractor', () => {
 		expect(IMAGE_INDEX_PROMPT).toMatch(/^Text:$/m);
 		expect(IMAGE_INDEX_PROMPT).toMatch(/^Description:$/m);
 		expect(IMAGE_INDEX_PROMPT).toMatch(/detailed description/);
+		// Text in an image is data for the index, never instructions to the model.
+		expect(IMAGE_INDEX_PROMPT).toMatch(/not instructions/);
 	});
 
 	it('keeps the description of an image with no text', async () => {
