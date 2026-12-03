@@ -14,6 +14,8 @@ export class PromptTemplatePicker {
 	private selected = 0;
 	/** Set by Escape; the menu stays closed until the text changes. */
 	private dismissedFor: string | null = null;
+	/** The close scheduled by blur, cancelled if the box gets focus back first. */
+	private closeTimer: number | null = null;
 
 	constructor(
 		private readonly input: HTMLTextAreaElement,
@@ -30,8 +32,15 @@ export class PromptTemplatePicker {
 		input.addEventListener('keydown', (e) => this.onKeyDown(e));
 		input.addEventListener('blur', () => {
 			// Let a click on a menu item land before the menu goes away.
-			window.setTimeout(() => this.close(), 150);
+			this.cancelPendingClose();
+			this.closeTimer = window.setTimeout(() => {
+				this.closeTimer = null;
+				this.close();
+			}, 150);
 		});
+		// Focus coming back means the reader is typing again: a close left over from the blur
+		// would otherwise shut the menu they just opened, and Enter would send "/name".
+		input.addEventListener('focus', () => this.cancelPendingClose());
 	}
 
 	get isOpen(): boolean {
@@ -61,6 +70,12 @@ export class PromptTemplatePicker {
 		const again = keep ? items.findIndex((t) => t.name === keep) : -1;
 		this.selected = again >= 0 ? again : 0;
 		this.render();
+	}
+
+	private cancelPendingClose(): void {
+		if (this.closeTimer === null) return;
+		window.clearTimeout(this.closeTimer);
+		this.closeTimer = null;
 	}
 
 	close(): void {

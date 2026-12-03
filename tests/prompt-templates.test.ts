@@ -109,6 +109,37 @@ describe('PromptTemplatePicker', () => {
     expect(sent).toEqual(['/zzz']);
   });
 
+  it('keeps the menu open when the box loses focus and gets it back before the menu closes', () => {
+    vi.useFakeTimers();
+    try {
+      const { input, picker, sent, type, key } = setup();
+      input.dispatchEvent(new Event('blur'));
+      input.dispatchEvent(new Event('focus'));
+      type('/to');
+      vi.advanceTimersByTime(500);
+      expect(picker.listedNames).toEqual(['todo']);
+      key('Enter');
+      expect(input.value).toBe('List every open task in my notes.');
+      expect(sent).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('closes the menu shortly after the box loses focus', () => {
+    vi.useFakeTimers();
+    try {
+      const { input, picker, type } = setup();
+      type('/');
+      input.dispatchEvent(new Event('blur'));
+      expect(picker.isOpen).toBe(true);
+      vi.advanceTimersByTime(200);
+      expect(picker.isOpen).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('never opens without templates', () => {
     const { picker, type } = setup([]);
     type('/');
