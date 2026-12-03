@@ -98,6 +98,30 @@ const noCodegenSchemaValidator = {
 	}
 };
 
+// The MCP SDK imports the whole Zod 3 runtime (and zod-to-json-schema, which needs it) only to
+// handle Zod 3 tool shapes passed to McpServer.registerTool. This plugin serves JSON Schema tools
+// through the low-level handlers and the SDK's own schemas are Zod 4, so that path never runs.
+// Bundling Zod 3 anyway ships its legacy `this.__proto__ = ...` fallback (ZodError), which the
+// plugin audit flags as prototype mutation. Replace both with stubs that fail loudly if reached.
+const noZod3Runtime = {
+	name: 'no-zod3-runtime',
+	setup(build) {
+		const fail = "() => { throw new Error('Zod 3 schemas are not supported; use Zod 4 or JSON Schema.'); }";
+		const stubs = {
+			'zod/v3': `export const object = ${fail};`,
+			'zod-to-json-schema': `export const zodToJsonSchema = ${fail};`,
+		};
+		build.onResolve({ filter: /^(zod\/v3|zod-to-json-schema)$/ }, (args) => {
+			if (!args.importer.replace(/\\/g, '/').includes('@modelcontextprotocol/sdk/')) return undefined;
+			return { path: args.path, namespace: 'zod-v3-stub' };
+		});
+		build.onLoad({ filter: /.*/, namespace: 'zod-v3-stub' }, (args) => ({
+			contents: stubs[args.path],
+			loader: 'js',
+		}));
+	}
+};
+
 const buildOptions = {
 	banner: {
 		js: banner,
@@ -135,7 +159,7 @@ const buildOptions = {
 	define: {
 		'process.env': '{}',
 	},
-	plugins: [stubUnusedPiProviders, noEnvironmentLookups, noCodegenSchemaValidator],
+	plugins: [stubUnusedPiProviders, noEnvironmentLookups, noCodegenSchemaValidator, noZod3Runtime],
 };
 
 if (!prod) {
