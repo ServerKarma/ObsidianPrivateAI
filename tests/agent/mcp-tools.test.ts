@@ -149,6 +149,14 @@ describe('built-in MCP server', () => {
 		expect((await call('list_notes', { folder: 'Home' })).text.split('\n')).toHaveLength(2);
 	});
 
+	it('replaces control characters in search snippets', async () => {
+		const { vault, call } = await setup();
+		vault.set('Home/Odd.md', 'zebracrossing\u0000hidden\u0007bell\u007fdel\ttab');
+		const found = await call('search_notes', { query: 'zebracrossing' });
+		expect(found.text).toContain('zebracrossing hidden bell del\ttab');
+		expect(found.text).not.toMatch(/[\u0000\u0007\u007f]/);
+	});
+
 	it('filters by tag and lists tags', async () => {
 		const { vault, call } = await setup();
 		vault.set('Home/Garden.md', '---\ntags: [personal, home/outdoor]\n---\nWater the garden beds.');

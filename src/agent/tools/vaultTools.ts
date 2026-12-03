@@ -156,9 +156,12 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 						? `No matching notes tagged ${tags.map((t) => '#' + t).join(', ')}. Try different keywords, or list_tags to check the tag name.`
 						: 'No matching notes. Try different or fewer keywords, or grep_notes for an exact phrase.';
 				}
-				const sanitizeSnippetForToolOutput = (value: unknown): string => {
-					const raw = String(value ?? '');
-					const noControls = raw.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, ' ');
+				const sanitizeSnippetForToolOutput = (raw: string): string => {
+					// Control characters other than tab and newlines become spaces.
+					const noControls = Array.from(raw, (ch) => {
+						const code = ch.charCodeAt(0);
+						return (code < 0x20 && ch !== '\t' && ch !== '\n' && ch !== '\r') || code === 0x7f ? ' ' : ch;
+					}).join('');
 					const defanged = noControls
 						.replace(/```/g, 'ˋˋˋ')
 						.replace(/\b(system|assistant|user)\s*:/gi, '$1\u2236')
