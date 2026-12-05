@@ -158,7 +158,7 @@ export class ChatView extends ItemView {
 		// New chat sits on the right
 		const newChatButton = headerButtons.createEl('button', {
 			cls: 'local-llm-new-chat-button',
-			text: 'New Chat',
+			text: 'New chat',
 			attr: { 'aria-label': 'Start new chat', 'type': 'button' }
 		});
 		newChatButton.addEventListener('click', () => void this.startNewChat());
