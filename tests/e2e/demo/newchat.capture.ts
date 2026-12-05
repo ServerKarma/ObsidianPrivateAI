@@ -33,22 +33,27 @@ describe("newchat", function () {
         await k.openChat();
         await k.startRecording(OUT, "newchat");
         const btn = browser.$(`${k.CHAT} .local-llm-new-chat-button`);
-        const label = await btn.getText();
-        if (label !== "New chat") throw new Error("button: " + label);
-        await k.caption("The header button now reads \"New chat\", in sentence case like History", 0);
+        const hist = browser.$(`${k.CHAT} .local-llm-history-button`);
+        for (const [el, icon] of [[hist, "lucide-history"], [btn, "lucide-square-pen"]] as const) {
+            if (!(await el.$(`svg.${icon}`).isExisting())) throw new Error("missing icon " + icon);
+            if ((await el.getText()).trim() !== "") throw new Error("button still has text");
+        }
+        await k.caption("History and New chat are now icons, like the menu button", 0);
+        await k.pointAt(hist);
+        await browser.pause(1500);
         await k.pointAt(btn);
-        await browser.pause(3000);
+        await browser.pause(1500);
 
         await k.caption("Chatting works as before", 0);
         await k.ask("When did I replace the water heater?");
         if (!/March 15, 2024/.test(await k.lastAnswer())) throw new Error("answer missing");
         await browser.pause(1500);
 
-        await k.caption("New chat clears the conversation", 0);
+        await k.caption("The new chat icon clears the conversation", 0);
         await k.click(btn, 2000);
 
-        await k.caption("History still lists the earlier chat", 0);
-        await k.click(browser.$(`${k.CHAT} .local-llm-history-button`), 2500);
+        await k.caption("The history icon still lists the earlier chat", 0);
+        await k.click(hist, 2500);
         await k.click(browser.$(`${k.CHAT} .local-llm-history-back`), 1500);
         await k.stopRecording();
     });

@@ -570,26 +570,9 @@
 	margin-left: 0;
 }
 
+.local-llm-settings-button,
+.local-llm-history-button,
 .local-llm-new-chat-button {
-	background: none;
-	border: 1px solid var(--background-modifier-border);
-	padding: 4px 8px;
-	margin-right: 8px;
-	cursor: pointer;
-	color: var(--text-normal);
-	transition: all 0.2s;
-	display: flex;
-	align-items: center;
-	font-size: 0.8em;
-	border-radius: 4px;
-}
-
-.local-llm-new-chat-button:hover {
-	background-color: var(--background-modifier-hover);
-	border-color: var(--interactive-accent);
-}
-
-.local-llm-settings-button {
 	background: none;
 	border: none;
 	padding: 4px;
@@ -601,11 +584,15 @@
 	align-items: center;
 }
 
-.local-llm-settings-button:hover {
+.local-llm-settings-button:hover,
+.local-llm-history-button:hover,
+.local-llm-new-chat-button:hover {
 	color: var(--interactive-accent);
 }
 
-.local-llm-settings-button svg {
+.local-llm-settings-button svg,
+.local-llm-history-button svg,
+.local-llm-new-chat-button svg {
 	display: block;
 }
 
@@ -1090,19 +1077,6 @@
 
 .local-llm-header-buttons .local-llm-history-button + .local-llm-new-chat-button {
 	margin-left: 0;
-}
-
-.local-llm-history-button {
-	background: none;
-	border: 1px solid var(--background-modifier-border);
-	padding: 4px 8px;
-	cursor: pointer;
-	color: var(--text-normal);
-}
-
-.local-llm-history-button:hover {
-	background-color: var(--background-modifier-hover);
-	border-color: var(--interactive-accent);
 }
 
 /* Review request modal */
