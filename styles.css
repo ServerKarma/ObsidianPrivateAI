@@ -353,7 +353,7 @@
 }
 
 .local-llm-send-button {
-	padding: 8px 16px;
+	padding: 8px;
 	background-color: var(--interactive-accent);
 	color: var(--text-on-accent);
 	border: none;
@@ -374,7 +374,7 @@
 }
 
 .local-llm-input-container button.local-llm-stop-button {
-	padding: 8px 16px;
+	padding: 8px;
 	background-color: #dc3545;
 	color: white;
 	border: none;
@@ -394,6 +394,12 @@
 .local-llm-stop-button:disabled {
 	opacity: 0.6;
 	cursor: not-allowed;
+}
+
+/* Send and Stop are icon buttons */
+.local-llm-send-button svg,
+.local-llm-stop-button svg {
+	display: block;
 }
 
 /* Streaming cursor animation */

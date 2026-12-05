@@ -152,7 +152,7 @@ export class ChatView extends ItemView {
 			cls: 'local-llm-history-button',
 			attr: { 'aria-label': 'Show saved chats', 'type': 'button' }
 		});
-		setIcon(historyButton, 'history');
+		setIcon(historyButton, 'messages-square');
 		historyButton.addEventListener('click', () => void this.toggleHistory());
 
 		// New chat sits on the right
@@ -205,15 +205,17 @@ export class ChatView extends ItemView {
 
 		// Create send button
 		this.sendButton = this.inputContainer.createEl('button', {
-			text: 'Send',
-			cls: 'local-llm-send-button'
+			cls: 'local-llm-send-button',
+			attr: { 'aria-label': 'Send', 'type': 'button' }
 		});
+		setIcon(this.sendButton, 'send');
 
 		// Create stop button
 		this.stopButton = this.inputContainer.createEl('button', {
-			text: 'Stop',
-			cls: 'local-llm-stop-button'
+			cls: 'local-llm-stop-button',
+			attr: { 'aria-label': 'Stop', 'type': 'button' }
 		});
+		setIcon(this.stopButton, 'square');
 
 		// The "/" template menu goes first so Enter picks a template instead of sending.
 		this.templatePicker = new PromptTemplatePicker(this.inputElement, this.inputContainer, () => this.plugin.promptTemplates?.list,
