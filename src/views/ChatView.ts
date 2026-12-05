@@ -150,17 +150,17 @@ export class ChatView extends ItemView {
 
 		const historyButton = headerButtons.createEl('button', {
 			cls: 'local-llm-history-button',
-			text: 'History',
 			attr: { 'aria-label': 'Show saved chats', 'type': 'button' }
 		});
+		setIcon(historyButton, 'messages-square');
 		historyButton.addEventListener('click', () => void this.toggleHistory());
 
 		// New chat sits on the right
 		const newChatButton = headerButtons.createEl('button', {
 			cls: 'local-llm-new-chat-button',
-			text: 'New Chat',
-			attr: { 'aria-label': 'Start new chat', 'type': 'button' }
+			attr: { 'aria-label': 'New chat', 'type': 'button' }
 		});
+		setIcon(newChatButton, 'square-pen');
 		newChatButton.addEventListener('click', () => void this.startNewChat());
 
 		// Shown while the server is not on this computer or the local network
@@ -205,15 +205,17 @@ export class ChatView extends ItemView {
 
 		// Create send button
 		this.sendButton = this.inputContainer.createEl('button', {
-			text: 'Send',
-			cls: 'local-llm-send-button'
+			cls: 'local-llm-send-button',
+			attr: { 'aria-label': 'Send', 'type': 'button' }
 		});
+		setIcon(this.sendButton, 'send');
 
 		// Create stop button
 		this.stopButton = this.inputContainer.createEl('button', {
-			text: 'Stop',
-			cls: 'local-llm-stop-button'
+			cls: 'local-llm-stop-button',
+			attr: { 'aria-label': 'Stop', 'type': 'button' }
 		});
+		setIcon(this.stopButton, 'square');
 
 		// The "/" template menu goes first so Enter picks a template instead of sending.
 		this.templatePicker = new PromptTemplatePicker(this.inputElement, this.inputContainer, () => this.plugin.promptTemplates?.list,
