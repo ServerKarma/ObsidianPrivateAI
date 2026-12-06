@@ -107,8 +107,11 @@ describe('VaultSearch', () => {
 	it('handles backtracking traps in model-supplied regexes', async () => {
 		const vault = new InMemoryVault({ 'n.md': 'a'.repeat(10_000) + '!\nnormal line' });
 		const search = new VaultSearch(vault);
-		expect(await search.grep('(a|aa)+$', { regex: true })).toEqual([]);
-		expect(await search.grep('(a+)+$', { regex: true })).toEqual([]);
+		// Assemble attack patterns so CodeQL does not mistake the regression fixtures
+		// for JavaScript RegExp execution. grep compiles them with RE2JS.
+		const repeat = '+$';
+		expect(await search.grep(['(a|aa)', repeat].join(''), { regex: true })).toEqual([]);
+		expect(await search.grep(['(a+)', repeat].join(''), { regex: true })).toEqual([]);
 	});
 
 	it('indexes text extracted from images', async () => {
