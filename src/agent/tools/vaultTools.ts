@@ -178,7 +178,7 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 			title: 'Grep notes',
 			description:
 				'Find exact text (or a regular expression) in notes, newest notes first. Returns path:line: text. ' +
-				'Best for names, dates, numbers and exact phrases.',
+				'Best for names, dates, numbers and exact phrases. Regex mode uses RE2 syntax; lookaround and backreferences are unavailable.',
 			inputSchema: schema(
 				{
 					pattern: Type.String({ description: 'Text or regular expression to find' }),

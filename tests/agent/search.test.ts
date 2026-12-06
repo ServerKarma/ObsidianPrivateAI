@@ -4,6 +4,7 @@ import { BM25Index } from '../../src/agent/search/BM25Index';
 import { stem, tokenize } from '../../src/agent/search/tokenize';
 import { VaultSearch } from '../../src/agent/search/VaultSearch';
 import { isExcluded } from '../../src/agent/vault/exclusions';
+import { normalizeVaultPath } from '../../src/agent/vault/VaultPort';
 import { InMemoryVault } from '../mocks/InMemoryVault';
 
 describe('tokenize', () => {
@@ -59,6 +60,12 @@ describe('exclusions', () => {
 	});
 });
 
+describe('vault paths', () => {
+	it.each(['.obsidian/plugins/private-ai/data.md', 'Notes/.private/diary.md', 'Notes/.secret.md'])('rejects hidden path %s', (path) => {
+		expect(() => normalizeVaultPath(path)).toThrow(/Hidden and config/);
+	});
+});
+
 describe('VaultSearch', () => {
 	it('re-reads only changed files and drops deleted ones', async () => {
 		const vault = new InMemoryVault({ 'a.md': 'alpha content', 'b.md': 'beta content' });
@@ -79,6 +86,14 @@ describe('VaultSearch', () => {
 		expect((await search.grep('needle')).map((m) => m.path)).toEqual(['Public/y.md']);
 	});
 
+	it('hides nested dot paths from search and direct reads', async () => {
+		const vault = new InMemoryVault({ 'Notes/.private/secret.md': 'needle', 'Notes/public.md': 'needle' });
+		const search = new VaultSearch(vault);
+		expect(search.isVisible('Notes/.private/secret.md')).toBe(false);
+		expect((await search.search('needle')).map((h) => h.path)).toEqual(['Notes/public.md']);
+		expect((await search.grep('needle')).map((m) => m.path)).toEqual(['Notes/public.md']);
+	});
+
 	it('greps literal text, regexes and reports line numbers', async () => {
 		const vault = new InMemoryVault({ 'n.md': 'line one\nCost: $1,850 (a+b)\nline three' });
 		const search = new VaultSearch(vault);
@@ -86,8 +101,14 @@ describe('VaultSearch', () => {
 		expect((await search.grep('^line', { regex: true })).map((m) => m.line)).toEqual([1, 3]);
 		expect(await search.grep('LINE ONE', { caseSensitive: true })).toEqual([]);
 		await expect(search.grep('(', { regex: true })).rejects.toThrow(/Invalid regular expression/);
-		// Nested-repeat cases are covered in safeRegex.test.ts; this checks grep applies the guard.
 		await expect(search.grep('a'.repeat(301), { regex: true })).rejects.toThrow(/not allowed/);
+	});
+
+	it('handles backtracking traps in model-supplied regexes', async () => {
+		const vault = new InMemoryVault({ 'n.md': 'a'.repeat(10_000) + '!\nnormal line' });
+		const search = new VaultSearch(vault);
+		expect(await search.grep('(a|aa)+$', { regex: true })).toEqual([]);
+		expect(await search.grep('(a+)+$', { regex: true })).toEqual([]);
 	});
 
 	it('indexes text extracted from images', async () => {

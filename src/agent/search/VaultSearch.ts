@@ -3,6 +3,7 @@ import { VaultPort, VaultFileInfo, isMarkdown, isImage } from '../vault/VaultPor
 import { ExclusionRules, isExcluded } from '../vault/exclusions';
 import { extractTags, hasAllTags } from './tags';
 import { unsafeRegexReason } from './safeRegex';
+import { RE2JS } from 're2js';
 
 /** Supplies searchable text for non-markdown files (e.g. vision OCR of images). */
 export interface ExtraTextProvider {
@@ -50,7 +51,7 @@ export class VaultSearch {
 	) {}
 
 	isVisible(path: string): boolean {
-		return !isExcluded(path, this.getRules());
+		return !path.split('/').some((part) => part.startsWith('.')) && !isExcluded(path, this.getRules());
 	}
 
 	/** Markdown notes the agent may see. */
@@ -152,9 +153,13 @@ export class VaultSearch {
 			const unsafe = unsafeRegexReason(pattern);
 			if (unsafe) throw new Error(`Regular expression not allowed: ${unsafe}. Use a simpler pattern.`);
 		}
-		let re: RegExp;
+		let re: { test(value: string): boolean };
 		try {
-			re = new RegExp(opts.regex ? pattern : pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags);
+			// Model-supplied regexes run in a linear-time engine. A heuristic guard cannot
+			// reliably detect every catastrophic-backtracking pattern.
+			re = opts.regex
+				? RE2JS.compile(pattern, opts.caseSensitive ? 0 : RE2JS.CASE_INSENSITIVE)
+				: new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags);
 		} catch (e) {
 			throw new Error(`Invalid regular expression: ${(e as Error).message}`, { cause: e });
 		}

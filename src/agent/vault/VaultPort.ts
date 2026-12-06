@@ -59,7 +59,7 @@ export function normalizeVaultPath(input: string): string {
 		parts.push(part);
 	}
 	if (parts.length === 0) throw new Error(`Invalid path: ${input}`);
-	if (parts[0].startsWith('.')) {
+	if (parts.some((part) => part.startsWith('.'))) {
 		throw new Error(`Hidden and config folders are off limits: ${input}`);
 	}
 	return parts.join('/');

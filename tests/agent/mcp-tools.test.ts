@@ -12,6 +12,7 @@ const FIXTURE = {
 	'Home/Dishwasher Repair.md': '# Dishwasher Repair\n\nFixed the drain pump in May.',
 	'Recipes/Sourdough.md': '# Sourdough\n\n500g flour, 350g water.',
 	'Private/Diary.md': 'secret water heater thoughts',
+	'Home/.private/Diary.md': 'hidden water heater thoughts',
 };
 
 let client: Client | null = null;
@@ -145,6 +146,8 @@ describe('built-in MCP server', () => {
 		expect(read.text).toMatch(/^# Home\/Water Heater Replacement.md \(lines 1-4 of 4/);
 
 		expect((await call('read_note', { path: 'Private/Diary.md' })).isError).toBe(true);
+		expect((await call('read_note', { path: 'Home/.private/Diary.md' })).isError).toBe(true);
+		expect((await call('create_note', { path: 'Home/.private/New', content: 'x' })).isError).toBe(true);
 		expect((await call('read_note', { path: '../outside.md' })).text).toMatch(/inside the vault/);
 		expect((await call('list_notes', { folder: 'Home' })).text.split('\n')).toHaveLength(2);
 	});
