@@ -46,8 +46,8 @@
   "homepage": "https://github.com/gabosgab/ObsidianPrivateAI#readme",
   "dependencies": {
     "@cfworker/json-schema": "^4.1.7",
-    "@earendil-works/pi-agent-core": "^1.7.0",
-    "@earendil-works/pi-ai": "^1.7.0",
+    "@earendil-works/pi-agent-core": "^1.8.0",
+    "@earendil-works/pi-ai": "^1.8.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "re2js": "^2.10.0",
     "typebox": "^1.4.7"
