@@ -6,7 +6,13 @@ import type { AddressInfo } from "node:net";
  * chat completions API (streamed), plus either LM Studio's or Ollama's model listing.
  * Only the model's words are scripted; everything on screen is the real plugin.
  */
-export type Reply = { toolCalls: Array<{ name: string; args: object }> } | { text: string };
+export type Reply = ({ toolCalls: Array<{ name: string; args: object }> } | { text: string }) & {
+    /** Reasoning streamed first, as LM Studio sends it (reasoning_content), in pieces of this many characters. */
+    thinking?: string;
+    thinkingChunk?: number;
+    /** Pause between reasoning pieces; without it they come as fast as the socket takes them. */
+    thinkingDelayMs?: number;
+};
 
 export interface FakeServer {
     url: string;
@@ -67,6 +73,15 @@ export async function startFake(respond: (body: any) => Reply, options: FakeOpti
             const send = (delta: object, finish: string | null = null) =>
                 res.write(`data: ${JSON.stringify({ ...base, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`);
             await pause();
+            if (reply.thinking) {
+                const size = reply.thinkingChunk ?? 4;
+                for (let i = 0; i < reply.thinking.length; i += size) {
+                    send({ reasoning_content: reply.thinking.slice(i, i + size) });
+                    if (res.destroyed) return;
+                    if (reply.thinkingDelayMs) await new Promise((r) => setTimeout(r, reply.thinkingDelayMs));
+                    else if (i % (size * 50) === 0) await new Promise((r) => setImmediate(r));
+                }
+            }
             if ("toolCalls" in reply) {
                 reply.toolCalls.forEach((call, index) => send({ tool_calls: [{ index, id: `call_${++n}`, type: "function", function: { name: call.name, arguments: JSON.stringify(call.args) } }] }));
                 send({}, "tool_calls");

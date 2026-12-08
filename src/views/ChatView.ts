@@ -10,6 +10,7 @@ import { LoggingUtility } from '../utils/LoggingUtility';
 import LocalLLMPlugin from '../main';
 import { CHAT_RETENTION_CHOICES, ChatSummary, SavedChat, SavedChatMessage, chatTitle, newChatId } from '../services/ChatHistory';
 import { isNearBottom, SCROLL_UP_KEYS } from './scrollFollow';
+import { StreamRenderPacer } from './streamRender';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 
 export const CHAT_VIEW_TYPE = 'local-llm-chat-view';
@@ -85,8 +86,8 @@ export class ChatView extends ItemView {
 	private plugin: LocalLLMPlugin;
 	private streamingThinkingState = new Map<string, StreamingThinkingState>();
 	private thinkingViewState = new Map<string, ThinkingViewState>();
-	private streamingRenderInFlight = new Set<string>();
-	private pendingStreamingRender = new Map<string, ChatMessage>();
+	/** Draws each streaming message at a steady pace instead of once per token. */
+	private streamingPacers = new Map<string, StreamRenderPacer>();
 	/** The saved chat this conversation is written to; null until the first answer. */
 	private chatId: string | null = null;
 	private chatCreatedAt: string | null = null;
@@ -329,12 +330,16 @@ export class ChatView extends ItemView {
 		};
 		await this.addMessage(assistantMessage);
 
-		// Agent events arrive faster than rendering; apply them strictly in order.
-		let renderChain: Promise<void> = Promise.resolve();
+		// Agent events are applied to the message as they arrive, in order; drawing it is paced
+		// so a long answer never queues up minutes of rendering behind the model.
+		const pacer = new StreamRenderPacer(() => this.drawStreamingMessage(assistantMessage.id));
+		this.streamingPacers.set(assistantMessage.id, pacer);
 		const push = (chunk: string) => {
-			renderChain = renderChain
-				.then(() => this.updateStreamingMessage(assistantMessage.id, chunk))
-				.catch((renderError) => LoggingUtility.error('Error rendering streamed chunk:', renderError));
+			try {
+				if (this.applyStreamingChunk(assistantMessage.id, chunk)) pacer.request();
+			} catch (renderError) {
+				LoggingUtility.error('Error rendering streamed chunk:', renderError);
+			}
 		};
 		let inThinking = false;
 		const openThinking = () => {
@@ -388,7 +393,7 @@ export class ChatView extends ItemView {
 		try {
 			await this.chatAgent.send(content, onEvent, this.currentAbortController.signal, { context: workspace });
 			closeThinking();
-			await renderChain;
+			await this.stopStreamingRender(assistantMessage.id);
 			assistantMessage.usedNotes = notesRead.size > 0 ? [...notesRead.values()] : undefined;
 			await this.finalizeStreamingMessage(assistantMessage.id);
 			finish();
@@ -398,7 +403,7 @@ export class ChatView extends ItemView {
 			}
 		} catch (error) {
 			closeThinking();
-			await renderChain;
+			await this.stopStreamingRender(assistantMessage.id);
 			finish();
 			if (error instanceof Error && error.name === 'AbortError') {
 				const streamingMessage = this.messages.find(m => m.isStreaming);
@@ -482,16 +487,17 @@ export class ChatView extends ItemView {
 		}
 	}
 
-	private async updateStreamingMessage(messageId: string, chunk: string) {
+	/** Adds a streamed piece to the message. Returns whether anything changed that needs drawing. */
+	private applyStreamingChunk(messageId: string, chunk: string): boolean {
 		const message = this.messages.find(m => m.id === messageId);
-		if (!message) {
-			return;
+		if (!message || !message.isStreaming) {
+			return false;
 		}
 
 		const state = this.getOrCreateStreamingThinkingState(messageId);
 		const normalizedChunk = this.normalizeStreamingChunk(state, chunk);
 		if (!normalizedChunk) {
-			return;
+			return false;
 		}
 
 		const assistantDelta = this.extractAssistantContentFromChunk(state, normalizedChunk);
@@ -499,42 +505,25 @@ export class ChatView extends ItemView {
 			message.content += assistantDelta;
 		}
 		message.thinkingBlocks = state.blocks.length > 0 ? [...state.blocks] : undefined;
-
-		// Update the content directly instead of re-rendering the full message shell.
-		await this.updateStreamingContent(messageId, message);
+		return true;
 	}
 
-	private async updateStreamingContent(messageId: string, message: ChatMessage) {
-		this.pendingStreamingRender.set(messageId, message);
-		if (this.streamingRenderInFlight.has(messageId)) {
-			return;
-		}
+	/** Draws the message as it stands now, in place, without rebuilding the message shell. */
+	private async drawStreamingMessage(messageId: string): Promise<void> {
+		const message = this.messages.find(m => m.id === messageId);
+		if (!message || !message.isStreaming) return;
+		const messageElement = this.messageContainer.querySelector(`[data-message-id="${messageId}"]`);
+		const contentEl = messageElement?.querySelector<HTMLElement>('.local-llm-message-content');
+		if (!contentEl) return;
+		await this.renderAssistantMessageContent(contentEl, message);
+		this.scrollToBottomIfFollowing();
+	}
 
-		this.streamingRenderInFlight.add(messageId);
-		try {
-			while (true) {
-				const nextMessage = this.pendingStreamingRender.get(messageId);
-				if (!nextMessage) {
-					break;
-				}
-				this.pendingStreamingRender.delete(messageId);
-
-				const messageElement = this.messageContainer.querySelector(`[data-message-id="${messageId}"]`);
-				if (!messageElement) {
-					break;
-				}
-
-				const contentEl = messageElement.querySelector<HTMLElement>('.local-llm-message-content');
-				if (!contentEl) {
-					break;
-				}
-
-				await this.renderAssistantMessageContent(contentEl, nextMessage);
-				this.scrollToBottomIfFollowing();
-			}
-		} finally {
-			this.streamingRenderInFlight.delete(messageId);
-		}
+	/** Stops drawing a streaming message; resolves once a draw in progress has finished. */
+	private async stopStreamingRender(messageId: string): Promise<void> {
+		const pacer = this.streamingPacers.get(messageId);
+		this.streamingPacers.delete(messageId);
+		await pacer?.stop();
 	}
 
 	private async finalizeStreamingMessage(messageId: string) {
@@ -938,8 +927,7 @@ export class ChatView extends ItemView {
 			message.thinkingBlocks = undefined;
 			this.streamingThinkingState.delete(messageId);
 			this.thinkingViewState.delete(messageId);
-			this.pendingStreamingRender.delete(messageId);
-			this.streamingRenderInFlight.delete(messageId);
+			void this.stopStreamingRender(messageId);
 			void this.rerenderMessage(message);
 		}
 		LoggingUtility.error('Error calling local LLM:', error);
@@ -979,8 +967,7 @@ export class ChatView extends ItemView {
 		this.messages = this.messages.filter(m => m.id !== messageId);
 		this.streamingThinkingState.delete(messageId);
 		this.thinkingViewState.delete(messageId);
-		this.pendingStreamingRender.delete(messageId);
-		this.streamingRenderInFlight.delete(messageId);
+		void this.stopStreamingRender(messageId);
 	}
 
 	private async renderMessage(message: ChatMessage): Promise<HTMLElement> {
@@ -1178,8 +1165,9 @@ export class ChatView extends ItemView {
 		const streamingMessage = this.messages.find(m => m.isStreaming);
 		if (streamingMessage) {
 			streamingMessage.isStreaming = false;
-			// Re-render the message to remove the streaming cursor and apply markdown
-			void this.finalizeStreamingMessage(streamingMessage.id);
+			// Let a draw in progress finish, then re-render without the streaming cursor
+			void this.stopStreamingRender(streamingMessage.id)
+				.then(() => this.finalizeStreamingMessage(streamingMessage.id));
 		}
 	}
 
@@ -1211,8 +1199,8 @@ export class ChatView extends ItemView {
 		this.followOutput = true;
 		this.streamingThinkingState.clear();
 		this.thinkingViewState.clear();
-		this.pendingStreamingRender.clear();
-		this.streamingRenderInFlight.clear();
+		for (const pacer of this.streamingPacers.values()) void pacer.stop();
+		this.streamingPacers.clear();
 	}
 
 	/** Writes this chat to the history (in the background), when saving is on and something was asked. */

@@ -20,7 +20,8 @@ vi.mock('../src/services/LLMService', () => ({
 }));
 
 import { ChatView } from '../src/views/ChatView';
-import { WorkspaceLeaf } from 'obsidian';
+import { STREAM_RENDER_INTERVAL_MS } from '../src/views/streamRender';
+import { MarkdownRenderer, WorkspaceLeaf } from 'obsidian';
 
 function createPluginStub() {
   return {
@@ -62,6 +63,12 @@ async function flushRenderTicks(iterations: number = 2): Promise<void> {
   for (let index = 0; index < iterations; index++) {
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
+}
+
+/** Waits until a streaming answer has been drawn: draws are paced, not done per token. */
+async function paint(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, STREAM_RENDER_INTERVAL_MS + 20));
+  await flushRenderTicks(2);
 }
 
 describe('Obsidian chat smoke test', () => {
@@ -190,8 +197,7 @@ describe('Obsidian chat smoke test', () => {
     input.value = 'test';
     sendButton.click();
 
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await paint();
 
     const inProgressText = view.containerEl.textContent ?? '';
     expect(inProgressText).toContain('Thinking...');
@@ -207,8 +213,7 @@ describe('Obsidian chat smoke test', () => {
     expect(streamingToggle.textContent ?? '').toContain('Hide');
 
     releaseStepTwo?.();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await paint();
     previewLines = Array.from(view.containerEl.querySelectorAll('.local-llm-thinking-preview-line'));
     expect(previewLines.length).toBe(5);
     previewText = (view.containerEl.querySelector('.local-llm-thinking-preview-markdown')?.textContent ?? '').trim();
@@ -217,8 +222,7 @@ describe('Obsidian chat smoke test', () => {
     expect(previewText).toContain('Final pass');
 
     releaseFinish?.();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await paint();
     const rendered = view.containerEl.textContent ?? '';
     expect(rendered).toContain('Final answer');
     expect(rendered).toContain('Thought process');
@@ -270,7 +274,7 @@ describe('Obsidian chat smoke test', () => {
     const sendButton = view.containerEl.querySelector('.local-llm-send-button') as HTMLButtonElement;
     input.value = 'stream stress';
     sendButton.click();
-    await flushRenderTicks(3);
+    await paint();
 
     const toggle = view.containerEl.querySelector('.local-llm-thinking-toggle') as HTMLButtonElement;
     const preview = view.containerEl.querySelector('.local-llm-thinking-preview-markdown') as HTMLElement;
@@ -301,7 +305,7 @@ describe('Obsidian chat smoke test', () => {
     const firstGate = chunkGates.shift();
     expect(firstGate).toBeTruthy();
     firstGate?.();
-    await flushRenderTicks(2);
+    await paint();
     expect(scrollTopValue).toBe(scrollHeightValue);
 
     scrollTopValue = 10;
@@ -310,7 +314,7 @@ describe('Obsidian chat smoke test', () => {
     const secondGate = chunkGates.shift();
     expect(secondGate).toBeTruthy();
     secondGate?.();
-    await flushRenderTicks(2);
+    await paint();
     expect(scrollTopValue).toBe(10);
 
     for (let index = 0; index < 3; index++) {
@@ -323,7 +327,7 @@ describe('Obsidian chat smoke test', () => {
       const gate = chunkGates.shift();
       expect(gate).toBeTruthy();
       gate?.();
-      await flushRenderTicks(2);
+      await paint();
 
       const liveToggle = view.containerEl.querySelector('.local-llm-thinking-toggle') as HTMLButtonElement;
       const livePreview = view.containerEl.querySelector('.local-llm-thinking-preview-markdown') as HTMLElement;
@@ -334,7 +338,7 @@ describe('Obsidian chat smoke test', () => {
     const finalGate = chunkGates.shift();
     expect(finalGate).toBeTruthy();
     finalGate?.();
-    await flushRenderTicks(3);
+    await paint();
 
     const rendered = view.containerEl.textContent ?? '';
     expect(rendered).toContain('Done');
@@ -378,13 +382,13 @@ describe('Obsidian chat smoke test', () => {
     const sendButton = view.containerEl.querySelector('.local-llm-send-button') as HTMLButtonElement;
     input.value = 'long answer please';
     sendButton.click();
-    await flushRenderTicks(3);
+    await paint();
     const release = async () => {
       scrollHeightValue += 100;
       const gate = chunkGates.shift();
       expect(gate).toBeTruthy();
       gate?.();
-      await flushRenderTicks(2);
+      await paint();
     };
 
     // At the bottom: the chat follows the answer as it grows.
@@ -410,8 +414,40 @@ describe('Obsidian chat smoke test', () => {
     scrollTopValue = 100;
     messages.dispatchEvent(new Event('scroll'));
     await release();
-    await flushRenderTicks(4);
+    await paint();
     expect(view.containerEl.textContent ?? '').toContain('Line 5');
     expect(scrollTopValue).toBe(100);
+  });
+
+  it('draws a long fast answer a few times, not once per token, and stops drawing at once', async () => {
+    llmMock.testConnection.mockResolvedValue({ success: true });
+    let releaseAnswer: () => void = () => {};
+    const answerGate = new Promise<void>((resolve) => { releaseAnswer = resolve; });
+    agentMock.send.mockImplementation(async (_message: string, onEvent: (event: any) => void, signal?: AbortSignal) => {
+      // About 8,000 characters of reasoning in 4-character tokens, as fast as they come.
+      for (let i = 0; i < 2000; i++) onEvent({ type: 'thinking', delta: i % 20 === 19 ? 'idea\n' : 'idea' });
+      await answerGate;
+      if (signal?.aborted) { const err = new Error('Aborted'); err.name = 'AbortError'; throw err; }
+    });
+    const render = vi.spyOn(MarkdownRenderer, 'render');
+
+    const view = new ChatView(new WorkspaceLeaf(createAppStub()) as any, createPluginStub() as any);
+    await view.onOpen();
+    const input = view.containerEl.querySelector('textarea') as HTMLTextAreaElement;
+    input.value = 'keep coming up with ideas';
+    (view.containerEl.querySelector('.local-llm-send-button') as HTMLButtonElement).click();
+    await paint();
+
+    // One draw covers all 2,000 tokens: 100 thinking lines plus the (empty) answer, not 2,000 x that.
+    expect(render.mock.calls.length).toBeLessThanOrEqual(2 * 101 + 10);
+    expect(view.containerEl.textContent ?? '').toContain('Thinking...');
+
+    // Stop ends the turn right away, and nothing streams onto the screen afterwards.
+    (view.containerEl.querySelector('.local-llm-stop-button') as HTMLButtonElement).click();
+    expect(view.containerEl.querySelector('.local-llm-stop-button-visible')).toBeNull();
+    releaseAnswer();
+    await paint();
+    expect(view.containerEl.textContent ?? '').toContain('Thought process');
+    expect(view.containerEl.querySelector('.streaming-cursor')).toBeNull();
   });
 });
