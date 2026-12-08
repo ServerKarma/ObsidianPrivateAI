@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ChatHistory, HistoryFileStore, SavedChat, chatTitle, newChatId, CHAT_RETENTION_CHOICES, retentionCutoff } from '../src/services/ChatHistory';
+import { ChatHistory, HistoryFileStore, SavedChat, chatTitle, chatHistoryDir, legacyChatDirs, newChatId, CHAT_RETENTION_CHOICES, retentionCutoff } from '../src/services/ChatHistory';
 
 const llmMock = { testConnection: vi.fn(async () => ({ success: true })) };
 
@@ -24,6 +24,12 @@ class MemoryStore implements HistoryFileStore {
   async mkdir(path: string) { this.folders.add(path); }
   async list(path: string) {
     return { files: [...this.files.keys()].filter((f) => f.startsWith(path + '/')), folders: [] };
+  }
+  async rmdir(path: string) { this.folders.delete(path); }
+  /** What Obsidian does to the plugin folder on uninstall (and what a reinstall starts from). */
+  removeTree(path: string) {
+    for (const f of [...this.files.keys()]) if (f.startsWith(path + '/')) this.files.delete(f);
+    for (const f of [...this.folders]) if (f === path || f.startsWith(path + '/')) this.folders.delete(f);
   }
 }
 
@@ -84,6 +90,48 @@ describe('ChatHistory', () => {
     expect(await history.removeOlderThan(1, now)).toBe(1);
     expect((await history.list()).map((c) => c.id)).toEqual(['today']);
     expect(CHAT_RETENTION_CHOICES.map((c) => c.label)).toEqual(['1 day', '7 days', '30 days', '1 year', 'Indefinitely']);
+  });
+
+  it('keeps chats outside the plugin folder, so uninstalling or reinstalling the plugin keeps them', async () => {
+    const store = new MemoryStore();
+    const dir = chatHistoryDir('.obsidian', 'private-ai');
+    expect(dir).toBe('.obsidian/private-ai/chats');
+    expect(dir.startsWith('.obsidian/plugins/')).toBe(false);
+    await new ChatHistory(store, dir).save(chat('kept', '2026-12-01T00:00:00.000Z'));
+
+    // Obsidian removes the whole plugin folder on uninstall; an update or reinstall then writes a fresh one.
+    store.removeTree('.obsidian/plugins/private-ai');
+    store.files.set('.obsidian/plugins/private-ai/main.js', '// new release');
+
+    const after = new ChatHistory(store, dir, legacyChatDirs('.obsidian', 'private-ai', '.obsidian/plugins/private-ai'));
+    expect((await after.list()).map((c) => c.id)).toEqual(['kept']);
+  });
+
+  it('moves chats saved in the plugin folder by earlier versions, keeping the newer copy', async () => {
+    const store = new MemoryStore();
+    const legacy = legacyChatDirs('.obsidian', 'private-ai', '.obsidian/plugins/private-ai', ['.obsidian/plugins/private-ai-copy']);
+    expect(legacy).toEqual([
+      '.obsidian/plugins/private-ai/chats',
+      '.obsidian/plugins/ObsidianPrivateAI/chats',
+      '.obsidian/plugins/private-ai-copy/chats',
+    ]);
+    const old = new ChatHistory(store, '.obsidian/plugins/private-ai/chats');
+    await old.save(chat('a', '2026-11-01T00:00:00.000Z', 'first'));
+    await old.save(chat('b', '2026-11-02T00:00:00.000Z', 'older copy'));
+    await new ChatHistory(store, '.obsidian/plugins/ObsidianPrivateAI/chats').save(chat('c', '2026-11-03T00:00:00.000Z'));
+    store.files.set('.obsidian/plugins/private-ai/chats/broken.json', '{not json');
+    const dir = chatHistoryDir('.obsidian', 'private-ai');
+    await new ChatHistory(store, dir).save(chat('b', '2026-11-05T00:00:00.000Z', 'newer copy'));
+
+    const history = new ChatHistory(store, dir, legacy);
+    expect((await history.list()).map((c) => [c.id, c.title])).toEqual([['b', 'newer copy'], ['c', 'c'], ['a', 'first']]);
+    expect(await history.migrate()).toBe(3);
+    // Moved, not copied: the old files are gone, except the one that could not be read.
+    expect([...store.files.keys()].filter((f) => f.includes('/plugins/'))).toEqual(['.obsidian/plugins/private-ai/chats/broken.json']);
+    expect(store.folders.has('.obsidian/plugins/ObsidianPrivateAI/chats')).toBe(false);
+
+    // A later start has nothing left to move.
+    expect(await new ChatHistory(store, dir, legacy).migrate()).toBe(0);
   });
 
   it('titles a chat from the first question and makes sortable ids', () => {

@@ -1,8 +1,13 @@
 /**
- * Saved chats, one JSON file per chat in the plugin's own folder
- * (<vault>/.obsidian/plugins/private-ai/chats/). They are kept out of the
- * notes on purpose: the agent can't search them, they don't show up in the
- * file explorer, and nothing leaves the device.
+ * Saved chats, one JSON file per chat in <vault>/.obsidian/private-ai/chats/.
+ * They are kept out of the notes on purpose: the agent can't search them, they
+ * don't show up in the file explorer, and nothing leaves the device.
+ *
+ * They are also kept out of the plugin's own folder (.obsidian/plugins/private-ai/):
+ * Obsidian deletes that whole folder when the plugin is uninstalled, and a
+ * reinstall, a manual copy of a release or another installer replaces it, which
+ * took every saved chat with it. Chats that earlier versions saved there are
+ * moved over the first time the history is used.
  */
 
 /** The subset of Obsidian's DataAdapter the history needs (app.vault.adapter fits). */
@@ -13,6 +18,25 @@ export interface HistoryFileStore {
 	remove(path: string): Promise<void>;
 	mkdir(path: string): Promise<void>;
 	list(path: string): Promise<{ files: string[]; folders: string[] }>;
+	/** Removes an empty folder (recursive false). Optional: leftover empty folders are harmless. */
+	rmdir?(path: string, recursive: boolean): Promise<void>;
+}
+
+/** Where chats are saved: inside the vault's config folder, but outside the plugin folder that updates and reinstalls replace. */
+export function chatHistoryDir(configDir: string, pluginId: string): string {
+	return `${configDir}/${pluginId}/chats`;
+}
+
+/** Folders earlier versions saved chats in, inside plugin folders. Their chats are moved to chatHistoryDir. */
+export function legacyChatDirs(configDir: string, pluginId: string, pluginDir?: string, otherPluginDirs: readonly string[] = []): string[] {
+	const dirs = [
+		pluginDir,
+		`${configDir}/plugins/${pluginId}`,
+		// The folder name the plugin was first installed under.
+		`${configDir}/plugins/ObsidianPrivateAI`,
+		...otherPluginDirs,
+	].filter((d): d is string => !!d).map((d) => `${d.replace(/\/+$/, '')}/chats`);
+	return [...new Set(dirs)];
 }
 
 /** One message as the chat pane shows it. */
@@ -84,7 +108,53 @@ function isSavedChat(value: unknown): value is SavedChat {
 const SAFE_ID = /^[A-Za-z0-9_-]+$/;
 
 export class ChatHistory {
-	constructor(private readonly store: HistoryFileStore, private readonly dir: string) {}
+	private moved: Promise<number> | null = null;
+
+	/**
+	 * @param legacyDirs folders older versions kept chats in; their chats are moved into `dir`
+	 *   before the history is first read or written.
+	 */
+	constructor(private readonly store: HistoryFileStore, private readonly dir: string, private readonly legacyDirs: readonly string[] = []) {}
+
+	/** Moves chats from the legacy folders, once. Resolves to how many were moved. */
+	migrate(): Promise<number> {
+		this.moved ??= this.moveLegacyChats();
+		return this.moved;
+	}
+
+	private async moveLegacyChats(): Promise<number> {
+		let moved = 0;
+		for (const old of this.legacyDirs) {
+			if (old === this.dir) continue;
+			try {
+				if (!(await this.store.exists(old))) continue;
+				const { files } = await this.store.list(old);
+				for (const file of files) {
+					const name = file.split('/').pop() ?? '';
+					const id = name.replace(/\.json$/, '');
+					if (!name.endsWith('.json') || !SAFE_ID.test(id)) continue;
+					const source = `${old}/${name}`;
+					let chat: unknown;
+					try {
+						chat = JSON.parse(await this.store.read(source));
+					} catch {
+						continue; // Unreadable: leave it where it is.
+					}
+					if (!isSavedChat(chat) || chat.id !== id) continue;
+					const current = await this.loadDirect(id);
+					// Keep whichever copy was updated last.
+					if (!current || current.updatedAt < chat.updatedAt) await this.write(chat);
+					await this.store.remove(source);
+					moved++;
+				}
+				if ((await this.store.list(old)).files.length === 0) await this.store.rmdir?.(old, false);
+			} catch {
+				// Try again the next time the history is used; the chats stay where they were meanwhile.
+				this.moved = null;
+			}
+		}
+		return moved;
+	}
 
 	private pathFor(id: string): string {
 		// Ids come from newChatId; refuse anything else so a bad id can't point outside the folder.
@@ -92,12 +162,25 @@ export class ChatHistory {
 		return `${this.dir}/${id}.json`;
 	}
 
-	async save(chat: SavedChat): Promise<void> {
+	private async write(chat: SavedChat): Promise<void> {
+		const parent = this.dir.split('/').slice(0, -1).join('/');
+		if (parent && !(await this.store.exists(parent))) await this.store.mkdir(parent);
 		if (!(await this.store.exists(this.dir))) await this.store.mkdir(this.dir);
 		await this.store.write(this.pathFor(chat.id), JSON.stringify(chat));
 	}
 
+	async save(chat: SavedChat): Promise<void> {
+		await this.migrate();
+		await this.write(chat);
+	}
+
 	async load(id: string): Promise<SavedChat | null> {
+		this.pathFor(id);
+		await this.migrate();
+		return this.loadDirect(id);
+	}
+
+	private async loadDirect(id: string): Promise<SavedChat | null> {
 		const path = this.pathFor(id);
 		try {
 			if (!(await this.store.exists(path))) return null;
@@ -110,6 +193,7 @@ export class ChatHistory {
 
 	/** Saved chats, most recently updated first. Unreadable files are skipped. */
 	async list(): Promise<ChatSummary[]> {
+		await this.migrate();
 		if (!(await this.store.exists(this.dir))) return [];
 		const { files } = await this.store.list(this.dir);
 		const out: ChatSummary[] = [];
@@ -117,7 +201,7 @@ export class ChatHistory {
 			if (!file.endsWith('.json')) continue;
 			const id = (file.split('/').pop() ?? '').replace(/\.json$/, '');
 			if (!SAFE_ID.test(id)) continue;
-			const chat = await this.load(id);
+			const chat = await this.loadDirect(id);
 			if (chat) out.push({ id: chat.id, title: chat.title, updatedAt: chat.updatedAt, messageCount: chat.messages.length });
 		}
 		return out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -125,6 +209,7 @@ export class ChatHistory {
 
 	async delete(id: string): Promise<void> {
 		const path = this.pathFor(id);
+		await this.migrate();
 		if (await this.store.exists(path)) await this.store.remove(path);
 	}
 

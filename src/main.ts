@@ -11,7 +11,7 @@ import { CleanupResult, removeLegacyEmbeddingFiles } from './services/LegacyEmbe
 import { PromptTemplate, templateName, templatesFolder } from './views/promptTemplates';
 import { PromptTemplateStore } from './services/PromptTemplateStore';
 import { PromptTemplatesModal } from './views/PromptTemplatesModal';
-import { CHAT_RETENTION_CHOICES, ChatHistory } from './services/ChatHistory';
+import { CHAT_RETENTION_CHOICES, ChatHistory, chatHistoryDir, legacyChatDirs } from './services/ChatHistory';
 import '../styles.css';
 import manifest from '../manifest.json';
 import { ReviewModal, ReviewModalChoice } from './views/ReviewModal';
@@ -40,7 +40,7 @@ export interface LocalLLMSettings {
 	excludedFilePatterns: string[];
 	// Vault folder of the prompt notes offered by typing "/" in the chat box
 	promptTemplatesFolder: string;
-	// Keep chats in the plugin folder so they can be reopened from the History list
+	// Keep chats (in .obsidian/private-ai/chats) so they can be reopened from the History list
 	saveChatHistory: boolean;
 	// Days to keep saved chats; 0 keeps them indefinitely
 	chatRetentionDays: number;
@@ -89,7 +89,7 @@ const SMALL_CONTEXT_TOKENS = 16384;
 
 export default class LocalLLMPlugin extends Plugin {
 	settings: LocalLLMSettings;
-	/** Saved chats, in the plugin's own folder (never in the notes). */
+	/** Saved chats, in .obsidian/private-ai/chats (never in the notes, and outside the plugin folder so updates can't remove them). */
 	chatHistory: ChatHistory;
 	agentRuntime: AgentRuntime;
 	private llmService: unknown; // LLMService instance for image processing
@@ -119,9 +119,12 @@ export default class LocalLLMPlugin extends Plugin {
 			model: this.settings.model
 		});
 
+		// Chats live outside the plugin folder, which an uninstall deletes and a reinstall replaces.
+		const configDir = this.app.vault.configDir;
 		this.chatHistory = new ChatHistory(
 			this.app.vault.adapter,
-			`${this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`}/chats`
+			chatHistoryDir(configDir, this.manifest.id),
+			legacyChatDirs(configDir, this.manifest.id, this.manifest.dir, await this.otherInstallFolders())
 		);
 
 		// Agent runtime: BM25/grep search, vault tools and the built-in MCP server
@@ -234,6 +237,28 @@ export default class LocalLLMPlugin extends Plugin {
 	private async shutdown(): Promise<void> {
 		await this.flushUsageTracking();
 		await this.agentRuntime?.shutdown();
+	}
+
+	/** Other folders in the plugins folder that hold a copy of this plugin (same id), where older versions may have saved chats. */
+	private async otherInstallFolders(): Promise<string[]> {
+		const adapter = this.app.vault.adapter;
+		try {
+			const { folders } = await adapter.list(`${this.app.vault.configDir}/plugins`);
+			const out: string[] = [];
+			for (const folder of folders) {
+				const manifestPath = `${folder}/manifest.json`;
+				if (!(await adapter.exists(manifestPath))) continue;
+				try {
+					const manifest: unknown = JSON.parse(await adapter.read(manifestPath));
+					if ((manifest as { id?: unknown })?.id === this.manifest.id) out.push(folder);
+				} catch {
+					// Not a readable manifest: not ours.
+				}
+			}
+			return out;
+		} catch {
+			return [];
+		}
 	}
 
 	/** Deletes saved chats older than the "Keep chats for" setting. Returns how many were removed. */
@@ -702,7 +727,7 @@ class LocalLLMSettingTab extends PluginSettingTab {
 				items: [
 					{
 						name: 'Save chats',
-						desc: 'Keep your chats so you can reopen them from the History button in the chat pane. They are stored in this plugin\'s folder, not in your notes, and the newest 100 are kept. To delete them all, use Delete all at the top of the History list.',
+						desc: `Keep your chats so you can reopen them from the History button in the chat pane. They are stored in your vault's ${this.app.vault.configDir}/private-ai folder, not in your notes, so they are kept when the plugin is updated or reinstalled. The newest 100 are kept. To delete them all, use Delete all at the top of the History list.`,
 						render: (setting) => {
 							setting.addToggle(toggle => toggle
 								.setValue(settings.saveChatHistory)

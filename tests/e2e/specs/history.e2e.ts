@@ -45,7 +45,7 @@ describe("Private Local AI chat history", function () {
         });
     }
 
-    it("saves a chat in the plugin folder, not as a note", async function () {
+    it("saves a chat outside the plugin folder, not as a note", async function () {
         await ask(question, "Noted:");
         const where = await browser.executeObsidian(async ({ app }) => {
             const plugin = (app as any).plugins.plugins["private-ai"];
@@ -54,12 +54,13 @@ describe("Private Local AI chat history", function () {
             return {
                 titles: chats.map((c: any) => c.title),
                 notesNamedLikeChats: app.vault.getMarkdownFiles().filter((f: any) => f.path.includes("chats/")).length,
-                folder: `${plugin.manifest.dir}/chats`,
-                folderExists: await app.vault.adapter.exists(`${plugin.manifest.dir}/chats`),
+                folderExists: await app.vault.adapter.exists(`${app.vault.configDir}/private-ai/chats`),
+                inPluginFolder: await app.vault.adapter.exists(`${plugin.manifest.dir}/chats`),
             };
         });
         expect(where.titles).toContain(question);
         expect(where.folderExists).toBe(true);
+        expect(where.inPluginFolder).toBe(false);
         expect(where.notesNamedLikeChats).toBe(0);
     });
 
@@ -79,5 +80,25 @@ describe("Private Local AI chat history", function () {
             { timeout: 5000, timeoutMsg: "the saved messages were not shown" },
         );
         await ask("What did I ask before?", "You asked about history-eval-marker.");
+    });
+
+    it("keeps saved chats when the plugin folder is deleted and the plugin reinstalled", async function () {
+        const titles = await browser.executeObsidian(async ({ app }) => {
+            const plugins = (app as any).plugins;
+            const dir: string = plugins.manifests["private-ai"].dir;
+            const adapter = app.vault.adapter as any;
+            // What an uninstall does (Obsidian deletes the plugin folder), then a reinstall of the same files.
+            const files: Record<string, string> = {};
+            for (const f of ["main.js", "manifest.json", "styles.css"]) files[f] = await adapter.read(`${dir}/${f}`);
+            await plugins.disablePlugin("private-ai");
+            await adapter.rmdir(dir, true);
+            await adapter.mkdir(dir);
+            for (const [f, text] of Object.entries(files)) await adapter.write(`${dir}/${f}`, text);
+            await plugins.loadManifests();
+            await plugins.enablePlugin("private-ai");
+            const chats = await plugins.plugins["private-ai"].chatHistory.list();
+            return chats.map((c: any) => c.title);
+        });
+        expect(titles).toContain(question);
     });
 });
