@@ -1,8 +1,20 @@
 import { describe, expect, it, vi } from 'vitest';
 import { LLMService } from '../src/services/LLMService';
+import { LoggingUtility } from '../src/utils/LoggingUtility';
 
 declare global {
   var __requestUrlMock: ReturnType<typeof vi.fn>;
+}
+
+/** Flatten a console argument the way devtools would show it, including error causes and nested objects. */
+function serializeLogArg(value: unknown): string {
+  if (value instanceof Error) {
+    return [value.name, value.message, value.stack ?? '', serializeLogArg(value.cause)].join(' ');
+  }
+  if (typeof value === 'object' && value !== null) {
+    return JSON.stringify(value);
+  }
+  return String(value);
 }
 
 describe('LLMService request contract', () => {
@@ -64,6 +76,45 @@ describe('LLMService request contract', () => {
 
     const requestArgs = global.__requestUrlMock.mock.calls[0][0];
     expect(requestArgs.headers.Authorization).toBe('Bearer secret-key');
+  });
+
+  it('does not log credentials or note content even with developer logging enabled', async () => {
+    const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    LoggingUtility.initialize();
+    LoggingUtility.setDeveloperLoggingEnabled(true);
+    const service = new LLMService({
+      apiEndpoint: 'http://localhost:1234/v1/chat/completions',
+      apiKey: 'private-test-key'
+    });
+
+    try {
+      global.__requestUrlMock.mockResolvedValueOnce({
+        status: 200,
+        headers: { 'x-test': 'private-response-header' },
+        text: '',
+        json: { choices: [{ message: { role: 'assistant', content: 'private-response' }, finish_reason: 'stop' }] }
+      });
+      expect(await service.sendMessage('private-note-text')).toBe('private-response');
+      expect(global.__requestUrlMock.mock.calls[0][0].headers.Authorization).toBe('Bearer private-test-key');
+
+      global.__requestUrlMock.mockResolvedValueOnce({ status: 401, headers: {}, text: 'private-error-body' });
+      await expect(service.sendMessage('private-note-text')).rejects.toThrow();
+
+      // Transport errors can echo the request; neither the log nor the thrown error's cause may carry them.
+      global.__requestUrlMock.mockRejectedValueOnce(new Error('net::ERR_FAILED private-transport-detail'));
+      const thrown = await service.sendMessage('private-note-text').catch((e: unknown) => e);
+      expect(thrown).toBeInstanceOf(Error);
+      expect(serializeLogArg(thrown)).not.toContain('private-transport-detail');
+
+      const logged = [...debug.mock.calls, ...error.mock.calls].flat().map(serializeLogArg).join(' ');
+      for (const privateValue of ['private-test-key', 'private-note-text', 'private-response', 'private-response-header', 'private-error-body', 'private-transport-detail']) {
+        expect(logged).not.toContain(privateValue);
+      }
+    } finally {
+      LoggingUtility.setDeveloperLoggingEnabled(false);
+      vi.restoreAllMocks();
+    }
   });
 });
 

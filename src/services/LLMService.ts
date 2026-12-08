@@ -286,7 +286,6 @@ export class LLMService {
 			}
 
 			LoggingUtility.log('Sending request to:', this.config.apiEndpoint);
-			LoggingUtility.log('Request payload:', JSON.stringify(request, null, 2));
 
 			const response = await this.makeAPIRequest(request);
 			return response.choices[0]?.message?.content || 'No response content';
@@ -344,10 +343,8 @@ export class LLMService {
 			}
 
 			LoggingUtility.log('Sending vision request to:', this.config.apiEndpoint);
-			LoggingUtility.log('Vision request payload:', JSON.stringify(request, null, 2));
 
 			const response = await this.makeAPIRequest(request);
-			LoggingUtility.log('Raw vision response:', JSON.stringify(response.choices[0]?.message?.content, null, 2));
 			return response.choices[0]?.message?.content || 'No response content';
 		} catch (error) {
 			LoggingUtility.error('Error sending vision message to LLM:', error);
@@ -359,7 +356,6 @@ export class LLMService {
 		const headers = this.buildHeaders();
 
 		LoggingUtility.log('Making API request to:', this.config.apiEndpoint);
-		LoggingUtility.log('Headers:', headers);
 
 		try {
 			const response = await requestUrl({
@@ -370,20 +366,18 @@ export class LLMService {
 			});
 
 			LoggingUtility.log('Response status:', response.status);
-			LoggingUtility.log('Response headers:', response.headers);
 
 			if (response.status >= 400) {
-				const errorText = response.text;
-				LoggingUtility.error('API Error Response:', errorText);
-				throw new Error(`API request failed: ${response.status} - ${errorText}`);
+				throw new Error(`API request failed: ${response.status}`);
 			}
 
 			const responseData = response.json as ChatResponse;
-			LoggingUtility.log('Response data:', responseData);
 			return responseData;
 		} catch (error) {
-			LoggingUtility.error('Fetch error details:', error);
-			throw new Error(getLLMErrorMessage(toError(error), this.config.serverType), { cause: error });
+			const safeMessage = getLLMErrorMessage(toError(error), this.config.serverType);
+			LoggingUtility.error('LLM request failed:', safeMessage);
+			// eslint-disable-next-line preserve-caught-error -- Request errors can contain headers or prompt text.
+			throw new Error(safeMessage);
 		}
 	}
 
