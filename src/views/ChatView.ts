@@ -88,6 +88,8 @@ export class ChatView extends ItemView {
 	private thinkingViewState = new Map<string, ThinkingViewState>();
 	/** Draws each streaming message at a steady pace instead of once per token. */
 	private streamingPacers = new Map<string, StreamRenderPacer>();
+	/** The thinking lines last drawn in each thinking panel, so a draw only adds what changed. */
+	private drawnThinkingLines = new WeakMap<HTMLElement, string[]>();
 	/** The saved chat this conversation is written to; null until the first answer. */
 	private chatId: string | null = null;
 	private chatCreatedAt: string | null = null;
@@ -871,8 +873,14 @@ export class ChatView extends ItemView {
 		panel.metaEl.textContent = `${totalCharacters.toLocaleString()} chars`;
 		this.setThinkingPanelExpanded(panel, state.expanded);
 
-		panel.previewEl.empty();
-		for (const line of thinkingLines) {
+		// Only lines that changed are drawn again: while an answer streams, that is the line being
+		// written and any new ones, not every line of a long thought process on every draw.
+		const drawn = this.drawnThinkingLines.get(panel.previewEl) ?? [];
+		const lineEls = Array.from(panel.previewEl.children);
+		let keep = 0;
+		while (keep < drawn.length && keep < thinkingLines.length && keep < lineEls.length && drawn[keep] === thinkingLines[keep]) keep++;
+		for (const stale of lineEls.slice(keep)) stale.remove();
+		for (const line of thinkingLines.slice(keep)) {
 			const lineEl = panel.previewEl.createDiv({
 				cls: 'local-llm-thinking-preview-line'
 			});
@@ -884,6 +892,7 @@ export class ChatView extends ItemView {
 				this
 			);
 		}
+		this.drawnThinkingLines.set(panel.previewEl, thinkingLines);
 
 		if (!state.expanded) {
 			return;
