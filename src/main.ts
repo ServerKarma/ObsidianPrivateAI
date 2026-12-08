@@ -141,6 +141,18 @@ export default class LocalLLMPlugin extends Plugin {
 				this.settings.allowNoteChanges = true;
 				await this.saveSettings();
 			},
+			// Read-only: lets the agent look things up in earlier chats when a question needs it.
+			pastChats: {
+				chats: async () => {
+					if (this.settings.saveChatHistory === false) return null;
+					const out = [];
+					for (const summary of await this.chatHistory.list()) {
+						const chat = await this.chatHistory.load(summary.id);
+						if (chat) out.push(chat);
+					}
+					return out;
+				}
+			},
 			log: (message, error) => LoggingUtility.error(message, error)
 		});
 		try {

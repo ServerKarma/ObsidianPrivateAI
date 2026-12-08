@@ -6,6 +6,7 @@ import { ObsidianVaultAdapter } from './ObsidianVaultAdapter';
 import { ImageProcessResult, ImageTextCache, ImageTextSource } from './ImageTextCache';
 import { VaultSearch } from '../search/VaultSearch';
 import { createVaultTools, describeWorkspace, VaultToolDefinition } from '../tools/vaultTools';
+import { createChatTools, PastChatSource } from '../tools/chatTools';
 import { askToEnableChanges, createModalConfirm } from './ConfirmChangeModal';
 import { createVaultMcpServer } from '../mcp/vaultMcpServer';
 import { connectInProcess } from '../mcp/inProcessClient';
@@ -26,6 +27,8 @@ export interface AgentRuntimeOptions {
 	settings: () => AgentRuntimeSettings;
 	/** Turns the "allow note changes" setting on and saves it, after the user said yes. */
 	enableNoteChanges: () => Promise<void>;
+	/** The user's saved chats, for the read-only search_chats and read_chat tools. */
+	pastChats?: PastChatSource;
 	log?: (message: string, error?: unknown) => void;
 }
 
@@ -48,7 +51,10 @@ export class AgentRuntime {
 		this.imageCache = new ImageTextCache(app, `${pluginDir}/image-text-cache.json`);
 		this.search = new VaultSearch(this.vault, () => settings(), this.imageCache);
 		// Every create/edit/move/delete asks the user in Obsidian first.
-		this.tools = createVaultTools({ vault: this.vault, search: this.search, confirm: createModalConfirm(app, () => 'Private Local AI') });
+		this.tools = [
+			...createVaultTools({ vault: this.vault, search: this.search, confirm: createModalConfirm(app, () => 'Private Local AI') }),
+			...(options.pastChats ? createChatTools(options.pastChats) : []),
+		];
 	}
 
 	async init(): Promise<void> {

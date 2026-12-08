@@ -1,6 +1,6 @@
 import { browser } from "@wdio/globals";
 import * as path from "node:path";
-import { question, startFake, type FakeServer } from "./fakeServer";
+import { question, startFake, toolResults, type FakeServer } from "./fakeServer";
 import * as k from "./kit";
 
 const OUT = path.resolve(__dirname, "..", "..", "..", "demo-out");
@@ -9,6 +9,14 @@ const NEW_QUESTION = "When did I replace the water heater?";
 
 function reply(body: any) {
     const q = question(body);
+    if (/repotting/i.test(q) && /earlier|before|you said/i.test(q)) {
+        const results = toolResults(body);
+        if (results.length === 0) return { toolCalls: [{ name: "search_chats", args: { query: "plants repotting" } }] };
+        if (results.length === 1) return { toolCalls: [{ name: "read_chat", args: { id: /id (\S+):/.exec(results[0])?.[1] ?? "" } }] };
+        return { text: results[1].includes("fiddle leaf fig")
+            ? "In your chat on Dec 7 I said the **fiddle leaf fig** and the **snake plant** are root-bound and need repotting."
+            : "I couldn't find that chat." };
+    }
     if (/what did I ask/i.test(q)) {
         const all = JSON.stringify(body.messages ?? []);
         return { text: all.includes("water heater") ? "You asked when you replaced the **water heater**." : "I don't know." };
@@ -106,6 +114,12 @@ describe("historyupdate", function () {
         await k.ask("What did I ask before?");
         const got = await k.lastAnswer(); if (!/water heater/.test(got)) throw new Error("context lost: " + got + " :: " + JSON.stringify(llm.requests?.slice?.(-1) ?? "").slice(0, 3000));
         await browser.pause(1200);
+
+        await k.caption("New: the agent can search past chats when a question needs it", 0);
+        await k.click(browser.$(`${k.CHAT} .local-llm-new-chat-button`), 800);
+        await k.ask("Which plants did you say needed repotting earlier?");
+        if (!/fiddle leaf fig/.test(await k.lastAnswer())) throw new Error("chat search failed");
+        await browser.pause(2500);
 
         await k.caption("Settings say where chats are kept", 0);
         await k.openPluginSettings();

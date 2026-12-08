@@ -101,4 +101,18 @@ describe("Private Local AI chat history", function () {
         });
         expect(titles).toContain(question);
     });
+
+    it("lets the agent search and read saved chats with read-only tools", async function () {
+        const out = await browser.executeObsidian(async ({ app }) => {
+            const tools = (app as any).plugins.plugins["private-ai"].agentRuntime.tools as any[];
+            const search = tools.find((t) => t.name === "search_chats");
+            const read = tools.find((t) => t.name === "read_chat");
+            const found: string = await search.run({ query: "history-eval-marker" });
+            const id = /id (\S+):/.exec(found)?.[1] ?? "";
+            return { found, readOnly: search.readOnly && read.readOnly, text: id ? await read.run({ id }) : "" };
+        });
+        expect(out.readOnly).toBe(true);
+        expect(out.found).toContain("history-eval-marker");
+        expect(out.text).toContain("Noted:");
+    });
 });
