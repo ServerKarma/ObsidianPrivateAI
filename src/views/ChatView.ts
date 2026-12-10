@@ -9,6 +9,7 @@ import { describeToolCall, summarizeToolResult } from '../agent/pi/toolActivity'
 import { LoggingUtility } from '../utils/LoggingUtility';
 import LocalLLMPlugin from '../main';
 import { CHAT_RETENTION_CHOICES, ChatSummary, SavedChat, SavedChatMessage, chatTitle, newChatId } from '../services/ChatHistory';
+import { generateChatTitle } from '../services/chatTitles';
 import { isNearBottom, SCROLL_UP_KEYS } from './scrollFollow';
 import { StreamRenderPacer } from './streamRender';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
@@ -91,6 +92,10 @@ export class ChatView extends ItemView {
 	/** The saved chat this conversation is written to; null until the first answer. */
 	private chatId: string | null = null;
 	private chatCreatedAt: string | null = null;
+	/** The short title the local model wrote for this chat, once it has. */
+	private generatedTitle: string | null = null;
+	/** The chat a title is being written for, so only one request runs per chat. */
+	private titlingChatId: string | null = null;
 	private historyPanel: HTMLElement;
 	/**
 	 * Whether the chat follows new output. True while the view sits at (or near) the bottom;
@@ -398,6 +403,7 @@ export class ChatView extends ItemView {
 			await this.finalizeStreamingMessage(assistantMessage.id);
 			finish();
 			this.saveChat();
+			this.nameChat();
 			if (typeof this.plugin.recordSuccessfulChat === 'function') {
 				void this.plugin.recordSuccessfulChat();
 			}
@@ -1182,6 +1188,7 @@ export class ChatView extends ItemView {
 		this.clearChatDisplay();
 		this.chatId = null;
 		this.chatCreatedAt = null;
+		this.generatedTitle = null;
 		this.hideHistory();
 
 		// Add new welcome message, checking the server the settings point at now
@@ -1224,7 +1231,8 @@ export class ChatView extends ItemView {
 		const chat: SavedChat = {
 			version: 1,
 			id: this.chatId,
-			title: chatTitle(messages),
+			title: this.generatedTitle ?? chatTitle(messages),
+			...(this.generatedTitle ? { titleGenerated: true } : {}),
 			createdAt: this.chatCreatedAt,
 			updatedAt: now.toISOString(),
 			messages,
@@ -1236,6 +1244,40 @@ export class ChatView extends ItemView {
 				await history.prune(MAX_SAVED_CHATS);
 			})
 			.catch(error => LoggingUtility.error('Could not save the chat:', error));
+	}
+
+	/**
+	 * Asks the local model for a short title once the chat has its first answer, and saves it.
+	 * Runs in the background: the chat keeps the title made from its first question until then,
+	 * and keeps it for good if the model can't give one.
+	 */
+	private nameChat(): void {
+		const history = this.plugin.chatHistory;
+		const id = this.chatId;
+		if (!history || !id || this.plugin.settings.saveChatHistory === false) return;
+		if (this.generatedTitle || this.titlingChatId === id) return;
+		const messages: SavedChatMessage[] = this.messages
+			.filter(m => m.id !== 'welcome' && !m.isStreaming && m.content.trim().length > 0)
+			.map(m => ({ id: m.id, role: m.role, content: m.content, timestamp: m.timestamp.toISOString() }));
+		if (!messages.some(m => m.role === 'assistant')) return;
+		this.titlingChatId = id;
+		const llm = this.llmService;
+		void (async () => {
+			try {
+				const title = await generateChatTitle((request) => llm.complete(request), messages);
+				// The user may have started another chat or deleted this one meanwhile.
+				if (!title || this.chatId !== id) return;
+				this.generatedTitle = title;
+				this.historySaved = this.historySaved
+					.then(async () => {
+						await history.setTitle(id, title);
+						if (this.historyOpen) await this.showHistory();
+					})
+					.catch(error => LoggingUtility.error('Could not save the chat title:', error));
+			} finally {
+				if (this.titlingChatId === id) this.titlingChatId = null;
+			}
+		})();
 	}
 
 	private get historyOpen(): boolean {
@@ -1324,6 +1366,7 @@ export class ChatView extends ItemView {
 				if (chat.id === this.chatId) {
 					this.chatId = null;
 					this.chatCreatedAt = null;
+					this.generatedTitle = null;
 				}
 				await this.showHistory();
 			})(); });
@@ -1359,6 +1402,7 @@ export class ChatView extends ItemView {
 			// The open chat was one of them, so keep it from being saved again under its old id.
 			this.chatId = null;
 			this.chatCreatedAt = null;
+			this.generatedTitle = null;
 			new Notice(removed === 0 ? 'No saved chats to delete.' : `Deleted ${removed} saved chat${removed === 1 ? '' : 's'}.`);
 			await this.showHistory();
 		})(); });
@@ -1378,6 +1422,7 @@ export class ChatView extends ItemView {
 		this.chatAgent.restore(chat.agentMessages as AgentMessage[]);
 		this.chatId = chat.id;
 		this.chatCreatedAt = chat.createdAt;
+		this.generatedTitle = chat.titleGenerated ? chat.title : null;
 		this.hideHistory();
 		for (const saved of chat.messages) {
 			await this.addMessage({
