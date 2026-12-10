@@ -49,7 +49,8 @@ export class AgentRuntime {
 		const { app, pluginDir, settings } = options;
 		this.vault = new ObsidianVaultAdapter(app);
 		this.imageCache = new ImageTextCache(app, `${pluginDir}/image-text-cache.json`);
-		this.search = new VaultSearch(this.vault, () => settings(), this.imageCache);
+		this.search = new VaultSearch(this.vault, () => settings(), this.imageCache,
+			() => new Promise<void>((resolve) => window.setTimeout(resolve, 0)));
 		// Every create/edit/move/delete asks the user in Obsidian first.
 		this.tools = [
 			...createVaultTools({ vault: this.vault, search: this.search, confirm: createModalConfirm(app, () => 'Private Local AI') }),

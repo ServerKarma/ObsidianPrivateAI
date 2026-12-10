@@ -450,4 +450,37 @@ describe('Obsidian chat smoke test', () => {
     expect(view.containerEl.textContent ?? '').toContain('Thought process');
     expect(view.containerEl.querySelector('.streaming-cursor')).toBeNull();
   });
+
+  it('redraws only the thinking lines that changed while an answer streams', async () => {
+    llmMock.testConnection.mockResolvedValue({ success: true });
+    const gates: Array<() => void> = [];
+    agentMock.send.mockImplementation(async (_message: string, onEvent: (event: any) => void) => {
+      for (let round = 0; round < 3; round++) {
+        for (let i = 0; i < 100; i++) onEvent({ type: 'thinking', delta: `Round ${round} idea ${i}\n` });
+        await new Promise<void>((resolve) => gates.push(resolve));
+      }
+      onEvent({ type: 'text', delta: 'Done' });
+    });
+    const render = vi.spyOn(MarkdownRenderer, 'render');
+    const view = new ChatView(new WorkspaceLeaf(createAppStub()) as any, createPluginStub() as any);
+    await view.onOpen();
+    const input = view.containerEl.querySelector('textarea') as HTMLTextAreaElement;
+    input.value = 'think a lot';
+    (view.containerEl.querySelector('.local-llm-send-button') as HTMLButtonElement).click();
+    await paint();
+    expect(view.containerEl.querySelectorAll('.local-llm-thinking-preview-line').length).toBe(100);
+
+    for (let round = 1; round < 3; round++) {
+      render.mockClear();
+      gates.shift()?.();
+      await paint();
+      // 100 new lines and the (empty) answer: the 100 lines already shown are left alone.
+      expect(render.mock.calls.length).toBeLessThanOrEqual(102);
+      expect(view.containerEl.querySelectorAll('.local-llm-thinking-preview-line').length).toBe(100 * (round + 1));
+    }
+    gates.shift()?.();
+    await paint();
+    expect(view.containerEl.textContent ?? '').toContain('Done');
+    expect(view.containerEl.textContent ?? '').toContain('Thought process');
+  });
 });

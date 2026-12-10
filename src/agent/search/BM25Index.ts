@@ -126,20 +126,63 @@ export class BM25Index {
 	}
 }
 
-/** Picks the ~3-line window with the most distinct query-term hits. */
+/** Lowercase without accents, as tokenize() sees text before it splits it into words. */
+function fold(text: string): string {
+	return text.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+}
+
+/**
+ * Picks the ~3-line window with the most distinct query-term hits.
+ *
+ * Runs in one pass, so a snippet from a very long note (an export of thousands of lines) stays
+ * quick: each line is tokenized at most once, and only when it could hold a query term. A term's
+ * stem without its last letter always appears in a word that stems to it ("famil" in "families").
+ */
 export function bestSnippet(body: string, queryTerms: string[], maxChars = 280): string {
-	const lines = body.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
+	// Folding keeps newlines, so the folded text splits into the same lines.
+	const raw = body.split('\n');
+	const rawFolded = fold(body).split('\n');
+	const lines: string[] = [];
+	const folded: string[] = [];
+	for (let i = 0; i < raw.length; i++) {
+		const line = raw[i].trim();
+		if (line.length === 0) continue;
+		lines.push(line);
+		folded.push(rawFolded.length === raw.length ? rawFolded[i] : fold(line));
+	}
 	if (lines.length === 0) return '';
-	const wanted = new Set(queryTerms);
+	const wanted = [...new Set(queryTerms)].slice(0, 30);
+	const probes = wanted.map((t) => (t.length > 1 ? t.slice(0, -1) : t));
+	const all = wanted.length;
+	// Bit j of masks[i] is set when line i holds wanted[j]. Lines are looked at lazily, so the scan
+	// can stop at the first window that holds every term (the earliest best window wins anyway).
+	const masks: number[] = [];
+	const maskOf = (i: number): number => {
+		if (i >= lines.length) return 0;
+		if (masks[i] !== undefined) return masks[i];
+		let candidates = 0;
+		for (let j = 0; j < probes.length; j++) if (folded[i].includes(probes[j])) candidates |= 1 << j;
+		let mask = 0;
+		if (candidates !== 0) {
+			const tokens = new Set(tokenize(lines[i]));
+			for (let j = 0; j < wanted.length; j++) if (candidates & (1 << j) && tokens.has(wanted[j])) mask |= 1 << j;
+		}
+		masks[i] = mask;
+		return mask;
+	};
 	let bestIdx = 0;
 	let bestHits = -1;
 	for (let i = 0; i < lines.length; i++) {
-		const windowTerms = new Set(tokenize(lines.slice(i, i + 3).join(' ')));
+		let window = maskOf(i) | maskOf(i + 1) | maskOf(i + 2);
 		let hits = 0;
-		for (const t of wanted) if (windowTerms.has(t)) hits++;
+		while (window) {
+			window &= window - 1;
+			hits++;
+		}
 		if (hits > bestHits) {
 			bestHits = hits;
 			bestIdx = i;
+			if (hits === all) break;
 		}
 	}
 	const text = lines.slice(bestIdx, bestIdx + 3).join(' ⏎ ');

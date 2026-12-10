@@ -4,6 +4,7 @@ import { ExclusionRules, isExcluded } from '../vault/exclusions';
 import { extractTags, hasAllTags } from './tags';
 import { unsafeRegexReason } from './safeRegex';
 import { RE2JS } from 're2js';
+import { Pause, uiYielder } from './yieldToUi';
 
 /** Supplies searchable text for non-markdown files (e.g. vision OCR of images). */
 export interface ExtraTextProvider {
@@ -48,6 +49,8 @@ export class VaultSearch {
 		private readonly vault: VaultPort,
 		private readonly getRules: () => ExclusionRules | undefined = () => undefined,
 		private readonly extraText?: ExtraTextProvider,
+		/** Lets the interface run during long scans; see uiYielder. */
+		private readonly pause?: Pause,
 	) {}
 
 	isVisible(path: string): boolean {
@@ -75,8 +78,10 @@ export class VaultSearch {
 
 	private async doRefresh(): Promise<void> {
 		const seen = new Set<string>();
+		const tick = uiYielder(this.pause);
 		for (const file of this.vault.listFiles()) {
 			if (!this.isVisible(file.path)) continue;
+			await tick();
 			if (isMarkdown(file)) {
 				seen.add(file.path);
 				if (this.index.mtimeOf(file.path) === file.mtime) continue;
@@ -168,7 +173,9 @@ export class VaultSearch {
 		const files = (opts.tags && opts.tags.length > 0 ? await this.notesWithTags(opts.tags) : this.notes())
 			.filter((f) => !prefix || f.path.startsWith(prefix))
 			.sort((a, b) => b.mtime - a.mtime);
+		const tick = uiYielder(this.pause);
 		for (const file of files) {
+			await tick();
 			let content: string;
 			try {
 				content = await this.vault.read(file.path);
