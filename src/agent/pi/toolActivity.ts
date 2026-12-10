@@ -17,6 +17,10 @@ export function describeToolCall(name: string, args: unknown): string {
 			return arg(args, 'folder') ? `Listing notes in ${arg(args, 'folder')}` : 'Listing notes';
 		case 'list_tags':
 			return 'Listing tags';
+		case 'search_chats':
+			return `Searching past chats for "${arg(args, 'query')}"`;
+		case 'read_chat':
+			return 'Reading a past chat';
 		case 'get_open_notes':
 			return 'Checking which notes are open';
 		case 'read_note':
@@ -45,6 +49,12 @@ export function summarizeToolResult(name: string, text: string, isError: boolean
 		const count = text.split('\n').filter((l) => /^\d+\. |^[^\s].*:\d+: |^[^\s].*\(modified /.test(l)).length;
 		return `${count} result${count === 1 ? '' : 's'}`;
 	}
+	if (name === 'search_chats') {
+		if (/^(No matching|There are no|Saving chats)/.test(firstLine)) return clip(firstLine);
+		const count = text.split('\n').filter((l) => /^\d+\. id /.test(l)).length;
+		return `${count} chat${count === 1 ? '' : 's'}`;
+	}
+	if (name === 'read_chat') return clip(firstLine.replace(/^# /, ''));
 	if (name === 'list_tags') {
 		if (/^No notes/.test(firstLine)) return clip(firstLine);
 		const count = text.split('\n').filter((l) => /^#\S+ \(\d+ note/.test(l)).length;
