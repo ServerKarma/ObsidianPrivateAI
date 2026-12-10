@@ -94,8 +94,8 @@ export class ChatView extends ItemView {
 	private chatCreatedAt: string | null = null;
 	/** The short title the local model wrote for this chat, once it has. */
 	private generatedTitle: string | null = null;
-	/** The chat a title is being written for, so only one request runs per chat. */
-	private titlingChatId: string | null = null;
+	/** The chat a title was last asked for, so the model is asked once per chat (and not again after a failure). */
+	private titledChatId: string | null = null;
 	private historyPanel: HTMLElement;
 	/**
 	 * Whether the chat follows new output. True while the view sits at (or near) the bottom;
@@ -1255,28 +1255,24 @@ export class ChatView extends ItemView {
 		const history = this.plugin.chatHistory;
 		const id = this.chatId;
 		if (!history || !id || this.plugin.settings.saveChatHistory === false) return;
-		if (this.generatedTitle || this.titlingChatId === id) return;
+		if (this.generatedTitle || this.titledChatId === id) return;
 		const messages: SavedChatMessage[] = this.messages
 			.filter(m => m.id !== 'welcome' && !m.isStreaming && m.content.trim().length > 0)
 			.map(m => ({ id: m.id, role: m.role, content: m.content, timestamp: m.timestamp.toISOString() }));
 		if (!messages.some(m => m.role === 'assistant')) return;
-		this.titlingChatId = id;
+		this.titledChatId = id;
 		const llm = this.llmService;
 		void (async () => {
-			try {
-				const title = await generateChatTitle((request) => llm.complete(request), messages);
-				// The user may have started another chat or deleted this one meanwhile.
-				if (!title || this.chatId !== id) return;
-				this.generatedTitle = title;
-				this.historySaved = this.historySaved
-					.then(async () => {
-						await history.setTitle(id, title);
-						if (this.historyOpen) await this.showHistory();
-					})
-					.catch(error => LoggingUtility.error('Could not save the chat title:', error));
-			} finally {
-				if (this.titlingChatId === id) this.titlingChatId = null;
-			}
+			const title = await generateChatTitle((request) => llm.complete(request), messages);
+			// The user may have started another chat or deleted this one meanwhile.
+			if (!title || this.chatId !== id) return;
+			this.generatedTitle = title;
+			this.historySaved = this.historySaved
+				.then(async () => {
+					await history.setTitle(id, title);
+					if (this.historyOpen) await this.showHistory();
+				})
+				.catch(error => LoggingUtility.error('Could not save the chat title:', error));
 		})();
 	}
 

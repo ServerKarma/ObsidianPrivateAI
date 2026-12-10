@@ -6,6 +6,8 @@ describe("Private Local AI chat history", function () {
     let llm: FakeLmStudio;
     const view = '[data-type="local-llm-chat-view"]';
     const question = "Remember the history-eval-marker please";
+    // The short title the (scripted) local model gives the chat after its first answer.
+    const title = "History eval marker";
 
     before(async function () {
         llm = await startFakeLmStudio((body) => {
@@ -14,7 +16,7 @@ describe("Private Local AI chat history", function () {
             const all = JSON.stringify(body.messages ?? []);
             if (/what did I ask/i.test(asked)) return { text: all.includes("history-eval-marker") ? "You asked about history-eval-marker." : "I don't know." };
             return { text: `Noted: ${asked}` };
-        });
+        }, { title: () => `"${title}."` });
         await browser.executeObsidian(async ({ app }, url) => {
             const plugin = (app as any).plugins.plugins["private-ai"];
             Object.assign(plugin.settings, { apiEndpoint: url, model: "mock-model", saveChatHistory: true });
@@ -47,9 +49,11 @@ describe("Private Local AI chat history", function () {
 
     it("saves a chat outside the plugin folder, not as a note", async function () {
         await ask(question, "Noted:");
+        await browser.waitUntil(async () => llm.titleRequests.length === 1, { timeout: 5000, timeoutMsg: "no title was asked for" });
+        expect(JSON.stringify(llm.titleRequests[0].messages)).toContain(question);
         const where = await browser.executeObsidian(async ({ app }) => {
             const plugin = (app as any).plugins.plugins["private-ai"];
-            await new Promise((r) => setTimeout(r, 300));
+            await new Promise((r) => setTimeout(r, 500));
             const chats = await plugin.chatHistory.list();
             return {
                 titles: chats.map((c: any) => c.title),
@@ -58,7 +62,8 @@ describe("Private Local AI chat history", function () {
                 inPluginFolder: await app.vault.adapter.exists(`${plugin.manifest.dir}/chats`),
             };
         });
-        expect(where.titles).toContain(question);
+        // The model's title, cleaned of quotes and the full stop.
+        expect(where.titles).toContain(title);
         expect(where.folderExists).toBe(true);
         expect(where.inPluginFolder).toBe(false);
         expect(where.notesNamedLikeChats).toBe(0);
@@ -69,9 +74,9 @@ describe("Private Local AI chat history", function () {
         await browser.waitUntil(async () => (await browser.$$(`${view} .local-llm-message-user`).length) === 0, { timeout: 5000 });
 
         await browser.$(`${view} .local-llm-history-button`).click();
-        // The saved chat's row, found by its title (the first question).
+        // The saved chat's row, found by its short title.
         const openButton = async () =>
-            (await browser.$$(`${view} .local-llm-history-item .local-llm-history-open`).filter(async (b) => (await b.getText()).includes(question)))[0];
+            (await browser.$$(`${view} .local-llm-history-item .local-llm-history-open`).filter(async (b) => (await b.getText()).includes(title)))[0];
         await browser.waitUntil(async () => !!(await openButton()), { timeout: 5000, timeoutMsg: "the saved chat is not in History" });
         await (await openButton()).click();
 
@@ -99,7 +104,7 @@ describe("Private Local AI chat history", function () {
             const chats = await plugins.plugins["private-ai"].chatHistory.list();
             return chats.map((c: any) => c.title);
         });
-        expect(titles).toContain(question);
+        expect(titles).toContain(title);
     });
 
     it("lets the agent search and read saved chats with read-only tools", async function () {

@@ -349,6 +349,11 @@ describe('chat pane history', () => {
     const saved = JSON.parse([...store.files.values()][0]) as SavedChat;
     expect(saved.title).toBe('Plan my week');
     expect(saved.titleGenerated).toBeUndefined();
+
+    // One try per chat: the next answer doesn't ask again.
+    await ask(view, 'And next week?');
+    for (let i = 0; i < 6; i++) await tick();
+    expect(llmMock.complete).toHaveBeenCalledTimes(1);
   });
 
   it('asks for no title when saving chats is off', async () => {
