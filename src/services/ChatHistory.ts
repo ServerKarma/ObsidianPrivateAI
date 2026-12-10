@@ -54,6 +54,8 @@ export interface SavedChat {
 	version: 1;
 	id: string;
 	title: string;
+	/** True when the local model wrote the title; otherwise it is the start of the first question. */
+	titleGenerated?: boolean;
 	/** ISO times. */
 	createdAt: string;
 	updatedAt: string;
@@ -230,6 +232,14 @@ export class ChatHistory {
 		});
 		for (const c of old) await this.delete(c.id);
 		return old.length;
+	}
+
+	/** Sets a chat's title without changing when it was last updated. Returns false when the chat is gone. */
+	async setTitle(id: string, title: string, generated = true): Promise<boolean> {
+		const chat = await this.load(id);
+		if (!chat) return false;
+		await this.write({ ...chat, title, titleGenerated: generated });
+		return true;
 	}
 
 	/** Keeps the newest `max` chats and deletes the rest. */

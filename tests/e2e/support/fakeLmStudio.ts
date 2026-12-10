@@ -10,8 +10,17 @@ export type FakeReply = { toolCalls: Array<{ name: string; args: object }> } | {
 
 export interface FakeLmStudio {
     url: string;
+    /** Chat requests (title requests are kept apart, in titleRequests). */
     requests: any[];
+    /** The requests the plugin sends to name a saved chat. */
+    titleRequests: any[];
     close(): Promise<void>;
+}
+
+/** True for the request the plugin sends after a chat's first answer to give it a short title. */
+export function isTitleRequest(body: any): boolean {
+    const first = body?.messages?.[0];
+    return first?.role === "system" && typeof first.content === "string" && first.content.startsWith("You name saved chats");
 }
 
 const cors = {
@@ -32,10 +41,13 @@ export interface FakeLmStudioOptions {
      * recording shows the reply arriving the way a real model's does. Default 0.
      */
     delayMs?: number;
+    /** The reply to a chat title request. Default "Scripted chat title". */
+    title?: (body: any) => string;
 }
 
 export async function startFakeLmStudio(respond: (body: any) => FakeReply, options: FakeLmStudioOptions = {}): Promise<FakeLmStudio> {
     const requests: any[] = [];
+    const titleRequests: any[] = [];
     let callCounter = 0;
     const server = http.createServer((req, res) => {
         if (req.method === "OPTIONS") {
@@ -58,6 +70,13 @@ export async function startFakeLmStudio(respond: (body: any) => FakeReply, optio
         req.on("data", (c) => (raw += c));
         req.on("end", async () => {
             const body = raw ? JSON.parse(raw) : {};
+            if (isTitleRequest(body)) {
+                titleRequests.push(body);
+                res.writeHead(200, { ...cors, "Content-Type": "application/json" });
+                const content = options.title?.(body) ?? "Scripted chat title";
+                res.end(JSON.stringify({ id: "chatcmpl-e2e", object: "chat.completion", created: 0, model: "mock-model", choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }] }));
+                return;
+            }
             requests.push(body);
             const reply = respond(body);
             const base = { id: "chatcmpl-e2e", object: "chat.completion.chunk", created: 0, model: "mock-model" };
@@ -92,6 +111,7 @@ export async function startFakeLmStudio(respond: (body: any) => FakeReply, optio
     return {
         url: `http://127.0.0.1:${port}/v1/chat/completions`,
         requests,
+        titleRequests,
         close: () => new Promise((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }),
     };
 }

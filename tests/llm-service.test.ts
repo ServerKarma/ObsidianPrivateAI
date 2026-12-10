@@ -236,3 +236,14 @@ describe('LLMService server status', () => {
     });
   });
 });
+
+describe('LLMService.complete', () => {
+  it('sends only the given messages, with the chosen model and no sampling settings', async () => {
+    global.__requestUrlMock.mockReset();
+    global.__requestUrlMock.mockResolvedValue({ status: 200, headers: {}, text: '', json: { choices: [{ message: { role: 'assistant', content: 'Garden plan' }, finish_reason: 'stop' }] } });
+    const service = new LLMService({ apiEndpoint: 'http://localhost:1234/v1/chat/completions', model: 'qwen', systemPrompt: 'You are helpful' });
+    expect(await service.complete([{ role: 'user', content: 'name this' }])).toBe('Garden plan');
+    const body = JSON.parse(global.__requestUrlMock.mock.calls[0][0].body);
+    expect(body).toEqual({ messages: [{ role: 'user', content: 'name this' }], stream: false, model: 'qwen' });
+  });
+});

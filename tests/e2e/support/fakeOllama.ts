@@ -1,6 +1,6 @@
 import * as http from "node:http";
 import type { AddressInfo } from "node:net";
-import type { FakeReply } from "./fakeLmStudio";
+import { isTitleRequest, type FakeReply } from "./fakeLmStudio";
 
 /**
  * A scripted stand-in for Ollama: its native /api/tags, /api/ps and /api/show, and the
@@ -18,7 +18,10 @@ export interface FakeOllamaModel {
 
 export interface FakeOllama {
     url: string;
+    /** Chat requests (title requests are kept apart, in titleRequests). */
     requests: any[];
+    /** The requests the plugin sends to name a saved chat. */
+    titleRequests: any[];
     /** Marks a model as in memory with this context, as /api/ps reports it. */
     load(name: string, contextLength: number): void;
     close(): Promise<void>;
@@ -29,6 +32,7 @@ const allowedOrigin = (origin: string | undefined): boolean =>
 
 export async function startFakeOllama(models: FakeOllamaModel[], respond: (body: any) => FakeReply): Promise<FakeOllama> {
     const requests: any[] = [];
+    const titleRequests: any[] = [];
     const running = new Map<string, number>();
     let callCounter = 0;
     const server = http.createServer((req, res) => {
@@ -62,6 +66,10 @@ export async function startFakeOllama(models: FakeOllamaModel[], respond: (body:
             if (path === "/v1/models") return json(200, { object: "list", data: models.map((m) => ({ id: m.name, object: "model" })) });
             if (path !== "/v1/chat/completions") return json(404, { error: "not found" });
 
+            if (isTitleRequest(body)) {
+                titleRequests.push(body);
+                return json(200, { id: "chatcmpl-ollama", object: "chat.completion", created: 0, model: body.model, choices: [{ index: 0, message: { role: "assistant", content: "Scripted chat title" }, finish_reason: "stop" }] });
+            }
             requests.push(body);
             const reply = respond(body);
             const base = { id: "chatcmpl-ollama", object: "chat.completion.chunk", created: 0, model: body.model };
@@ -86,6 +94,7 @@ export async function startFakeOllama(models: FakeOllamaModel[], respond: (body:
     return {
         url: `http://127.0.0.1:${port}/v1/chat/completions`,
         requests,
+        titleRequests,
         load: (name, contextLength) => running.set(name, contextLength),
         close: () => new Promise((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }),
     };

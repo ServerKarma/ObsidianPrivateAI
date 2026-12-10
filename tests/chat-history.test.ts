@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChatHistory, HistoryFileStore, SavedChat, chatTitle, chatHistoryDir, legacyChatDirs, newChatId, CHAT_RETENTION_CHOICES, retentionCutoff } from '../src/services/ChatHistory';
 
-const llmMock = { testConnection: vi.fn(async () => ({ success: true })) };
+const llmMock = {
+  testConnection: vi.fn(async () => ({ success: true })),
+  complete: vi.fn(async (_messages: unknown[]): Promise<string> => { throw new Error('offline'); }),
+};
 
 vi.mock('../src/main', () => ({ default: class {} }));
 vi.mock('../src/services/LLMService', () => ({ createLLMService: vi.fn(() => llmMock) }));
@@ -195,6 +198,8 @@ describe('chat pane history', () => {
   };
 
   beforeEach(() => {
+    llmMock.complete.mockReset();
+    llmMock.complete.mockImplementation(async () => { throw new Error('offline'); });
     store = new MemoryStore();
     settings = { apiEndpoint: 'http://localhost:1234/v1/chat/completions', saveChatHistory: true };
   });
@@ -306,5 +311,58 @@ describe('chat pane history', () => {
     expect(store.files.size).toBe(0);
     await click(view.containerEl.querySelector('.local-llm-history-button'));
     expect(view.containerEl.querySelector('.local-llm-history-empty')?.textContent).toContain('turned off');
+  });
+
+  it('gives a chat a short title from the local model after the first answer, and keeps it', async () => {
+    llmMock.complete.mockResolvedValue('"Water Heater Replacement Date."');
+    const { view } = createView();
+    await view.onOpen();
+    await ask(view, 'When did I replace the water heater in the basement, and what did it cost?');
+    for (let i = 0; i < 6; i++) await tick();
+    await view.historySaved;
+    let saved = JSON.parse([...store.files.values()][0]) as SavedChat;
+    expect(saved.title).toBe('Water Heater Replacement Date');
+    expect(saved.titleGenerated).toBe(true);
+    expect(llmMock.complete).toHaveBeenCalledTimes(1);
+    const request = llmMock.complete.mock.calls[0][0] as Array<{ role: string; content: string }>;
+    expect(request[1].content).toContain('User: When did I replace the water heater');
+    expect(request[1].content).toContain('Assistant: Answer to');
+
+    // Later answers keep the title and don't ask again.
+    await ask(view, 'And the cost?');
+    for (let i = 0; i < 6; i++) await tick();
+    saved = JSON.parse([...store.files.values()][0]) as SavedChat;
+    expect(saved.title).toBe('Water Heater Replacement Date');
+    expect(llmMock.complete).toHaveBeenCalledTimes(1);
+
+    await click(view.containerEl.querySelector('.local-llm-history-button'));
+    expect(view.containerEl.querySelector('.local-llm-history-title')?.textContent).toBe('Water Heater Replacement Date');
+  });
+
+  it('keeps the first question as the title when the model gives nothing usable', async () => {
+    llmMock.complete.mockResolvedValue('<think>hmm</think>   ');
+    const { view } = createView();
+    await view.onOpen();
+    await ask(view, 'Plan my week');
+    for (let i = 0; i < 6; i++) await tick();
+    await view.historySaved;
+    const saved = JSON.parse([...store.files.values()][0]) as SavedChat;
+    expect(saved.title).toBe('Plan my week');
+    expect(saved.titleGenerated).toBeUndefined();
+
+    // One try per chat: the next answer doesn't ask again.
+    await ask(view, 'And next week?');
+    for (let i = 0; i < 6; i++) await tick();
+    expect(llmMock.complete).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for no title when saving chats is off', async () => {
+    settings.saveChatHistory = false;
+    llmMock.complete.mockResolvedValue('Something');
+    const { view } = createView();
+    await view.onOpen();
+    await ask(view, 'private question');
+    for (let i = 0; i < 6; i++) await tick();
+    expect(llmMock.complete).not.toHaveBeenCalled();
   });
 });

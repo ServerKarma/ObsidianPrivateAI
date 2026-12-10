@@ -296,6 +296,18 @@ export class LLMService {
 	}
 
 	/**
+	 * Sends exactly these messages (no system prompt from the settings) and returns the reply text.
+	 * Uses the chosen model, or the server's default chat model when none is chosen.
+	 */
+	async complete(messages: ChatMessage[]): Promise<string> {
+		const request: ChatRequest = { messages, stream: false };
+		const model = this.config.model?.trim() || (await this.getDefaultChatModel());
+		if (model) request.model = model;
+		const response = await this.makeAPIRequest(request);
+		return response.choices?.[0]?.message?.content ?? '';
+	}
+
+	/**
 	 * Send a vision message with image and text
 	 */
 	async sendVisionMessage(text: string, imageBase64: string, conversationHistory: ChatMessage[] = []): Promise<string> {
