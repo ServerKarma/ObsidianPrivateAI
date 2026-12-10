@@ -28,20 +28,30 @@ describe("placeholder", function () {
 
     it("records", async function () {
         await k.startRecording(OUT, "placeholder");
-        await k.caption("The empty chat box now says \"Where should we start?\"");
+        const placeholder = () => browser.$("textarea.local-llm-input").getAttribute("placeholder");
+        await k.caption("A new chat's message box says \"Where should we start?\"");
         await k.openChat();
-        const ph = await browser.$("textarea.local-llm-input").getAttribute("placeholder");
-        if (ph !== "Where should we start?") throw new Error("placeholder: " + ph);
+        if (await placeholder() !== "Where should we start?") throw new Error("placeholder: " + await placeholder());
         await browser.pause(3000);
 
-        await k.caption("Chatting works as before", 0);
+        await k.caption("Ask the first question", 0);
         await k.ask("When did I replace the water heater?");
         const answer = await k.lastAnswer();
         if (!/March 15, 2024/.test(answer)) throw new Error("answer: " + answer);
-        await browser.pause(2000);
+        await k.caption("After the first message it says \"Ask Private Local AI\"", 0);
+        if (await placeholder() !== "Ask Private Local AI") throw new Error("placeholder: " + await placeholder());
+        await k.click(browser.$("textarea.local-llm-input"), 3500);
 
-        await k.caption("A new chat shows the new prompt again", 0);
-        await k.click(browser.$(".local-llm-new-chat-button"), 3000);
+        await k.caption("A new chat shows \"Where should we start?\" again", 0);
+        await k.click(browser.$(".local-llm-new-chat-button"), 1500);
+        if (await placeholder() !== "Where should we start?") throw new Error("placeholder: " + await placeholder());
+        await browser.pause(2500);
+
+        await k.caption("Reopening a saved chat keeps \"Ask Private Local AI\"", 0);
+        await k.click(browser.$(".local-llm-history-button"), 1500);
+        await k.click(browser.$(".local-llm-history-open"), 1500);
+        if (await placeholder() !== "Ask Private Local AI") throw new Error("placeholder: " + await placeholder());
+        await browser.pause(2500);
         await k.stopRecording();
     });
 });
