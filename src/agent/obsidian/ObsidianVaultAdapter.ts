@@ -1,5 +1,5 @@
 import { App, MarkdownView, TFile, normalizePath } from 'obsidian';
-import { VaultFileInfo, VaultPort } from '../vault/VaultPort';
+import { VaultFileInfo, VaultPort, isOutsideVault } from '../vault/VaultPort';
 
 function info(file: TFile): VaultFileInfo {
 	return { path: file.path, basename: file.basename, extension: file.extension, mtime: file.stat.mtime, size: file.stat.size };
@@ -9,8 +9,17 @@ function info(file: TFile): VaultFileInfo {
 export class ObsidianVaultAdapter implements VaultPort {
 	constructor(private readonly app: App) {}
 
+	/**
+	 * A file inside the vault, or null. Obsidian's getFileByPath also resolves "file:" paths to any
+	 * file on disk; the agent must never reach those, so they are refused here.
+	 */
+	private vaultFile(path: string): TFile | null {
+		if (isOutsideVault(path)) return null;
+		return this.app.vault.getFileByPath(normalizePath(path));
+	}
+
 	private fileAt(path: string): TFile {
-		const file = this.app.vault.getFileByPath(normalizePath(path));
+		const file = this.vaultFile(path);
 		if (!file) throw new Error(`File not found: ${path}`);
 		return file;
 	}
@@ -29,7 +38,7 @@ export class ObsidianVaultAdapter implements VaultPort {
 	}
 
 	getFile(path: string): VaultFileInfo | null {
-		const file = this.app.vault.getFileByPath(normalizePath(path));
+		const file = this.vaultFile(path);
 		return file ? info(file) : null;
 	}
 
@@ -38,6 +47,7 @@ export class ObsidianVaultAdapter implements VaultPort {
 	}
 
 	async create(path: string, content: string): Promise<void> {
+		if (isOutsideVault(path)) throw new Error(`Path must stay inside the vault: ${path}`);
 		const p = normalizePath(path);
 		await this.ensureFolder(p);
 		await this.app.vault.create(p, content);
@@ -48,6 +58,7 @@ export class ObsidianVaultAdapter implements VaultPort {
 	}
 
 	async rename(from: string, to: string): Promise<void> {
+		if (isOutsideVault(to)) throw new Error(`Path must stay inside the vault: ${to}`);
 		const target = normalizePath(to);
 		await this.ensureFolder(target);
 		// fileManager (not vault) so Obsidian rewrites links to the note.
@@ -75,5 +86,14 @@ export class ObsidianVaultAdapter implements VaultPort {
 			if (file) paths.add(file.path);
 		}
 		return [...paths];
+	}
+
+	readOpenOutsideNote(path: string): string | null {
+		if (!isOutsideVault(path)) return null;
+		for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
+			// A tab that hasn't been shown since Obsidian started is not loaded yet (no MarkdownView).
+			if (leaf.view instanceof MarkdownView && leaf.view.file?.path === path) return leaf.view.getViewData();
+		}
+		return null;
 	}
 }

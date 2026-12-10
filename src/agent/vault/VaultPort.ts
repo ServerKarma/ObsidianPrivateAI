@@ -30,6 +30,25 @@ export interface VaultPort {
 	getActiveNotePath?(): string | null;
 	/** Notes open in editor tabs. */
 	getOpenNotePaths?(): string[];
+	/**
+	 * The text of a note the user opened in Obsidian from outside the vault (see isOutsideVault),
+	 * exactly as its open editor tab holds it. Null when no loaded tab shows that path. Never reads
+	 * the disk: the agent can see such a note only while the user has it open.
+	 */
+	readOpenOutsideNote?(path: string): string | null;
+}
+
+/**
+ * Obsidian opens a file from outside the vault (for example one double-clicked in Downloads)
+ * under the path "file:" + its absolute path. Such a path is not part of the vault.
+ */
+export function isOutsideVault(path: string): boolean {
+	return /^file:/i.test(path.trim());
+}
+
+/** The file name of a note opened from outside the vault, without its folder. */
+export function outsideNoteName(path: string): string {
+	return path.replace(/\\/g, '/').split('/').filter(Boolean).pop() ?? path;
 }
 
 export const MARKDOWN_EXTENSIONS = new Set(['md', 'markdown']);
@@ -51,6 +70,7 @@ export function normalizeVaultPath(input: string): string {
 	if (typeof input !== 'string' || input.trim() === '') {
 		throw new Error('A non-empty path is required');
 	}
+	if (isOutsideVault(input)) throw new Error(`Path must stay inside the vault: ${input}`);
 	const parts: string[] = [];
 	for (const raw of input.replace(/\\/g, '/').split('/')) {
 		const part = raw.trim();

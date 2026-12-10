@@ -255,4 +255,74 @@ describe('built-in MCP server', () => {
 		expect(r.text).toContain('Active note: Home/Dishwasher Repair.md');
 		expect(r.text).not.toContain('Private');
 	});
+
+	describe('a note opened from outside the vault', () => {
+		const OUTSIDE = 'file:/Users/someone/Downloads/demo-rankings-2026-12-04-to-10.md';
+
+		async function withOutsideNote(loaded = true) {
+			const ctx = await setup();
+			ctx.vault.active = OUTSIDE;
+			ctx.vault.open = [OUTSIDE, 'Home/Dishwasher Repair.md'];
+			if (loaded) ctx.vault.outsideTabs.set(OUTSIDE, '# Demo rankings\n\n1. Local agents\n2. Voice notes');
+			return ctx;
+		}
+
+		it('is named by its file name and marked as outside the vault', async () => {
+			const { call } = await withOutsideNote();
+			const r = await call('get_open_notes');
+			expect(r.text).toMatch(/^Active note: demo-rankings-2026-12-04-to-10\.md \(opened from outside the vault/);
+			expect(r.text).not.toContain('/Users/');
+			expect(r.text).toContain('- Home/Dishwasher Repair.md');
+		});
+
+		it('is read from its open tab by name or by its full path', async () => {
+			const { call } = await withOutsideNote();
+			for (const path of ['demo-rankings-2026-12-04-to-10.md', 'demo-rankings-2026-12-04-to-10', OUTSIDE]) {
+				const r = await call('read_note', { path });
+				expect(r.isError).toBe(false);
+				expect(r.text).toContain('# demo-rankings-2026-12-04-to-10.md (lines 1-4 of 4; opened from outside the vault');
+				expect(r.text).toContain('2. Voice notes');
+			}
+		});
+
+		it('says plainly that it cannot be read when its tab is not loaded', async () => {
+			const { call } = await withOutsideNote(false);
+			const r = await call('read_note', { path: 'demo-rankings-2026-12-04-to-10.md' });
+			expect(r.isError).toBe(true);
+			expect(r.text).toContain('open from outside the vault');
+			expect(r.text).not.toContain('search_notes');
+		});
+
+		it('cannot be edited, appended to, moved or deleted', async () => {
+			const { vault, call, asked } = await withOutsideNote();
+			for (const [name, args] of [
+				['edit_note', { path: OUTSIDE, old_text: 'Voice', new_text: 'Video' }],
+				['append_to_note', { path: 'demo-rankings-2026-12-04-to-10.md', content: 'x' }],
+				['move_note', { from: 'demo-rankings-2026-12-04-to-10.md', to: 'Imported/Rankings.md' }],
+				['delete_note', { path: 'demo-rankings-2026-12-04-to-10' }],
+			] as Array<[string, Record<string, unknown>]>) {
+				const r = await call(name, args);
+				expect(r.isError, name).toBe(true);
+				expect(r.text, name).toContain('cannot be searched, edited, moved or deleted');
+			}
+			expect(asked).toEqual([]);
+			expect(vault.getFile('demo-rankings-2026-12-04-to-10.md')).toBeNull();
+		});
+
+		it('never reaches files on disk that are not open', async () => {
+			const { call } = await withOutsideNote();
+			const r = await call('read_note', { path: 'file:/Users/someone/Documents/other.md' });
+			expect(r.isError).toBe(true);
+			expect(r.text).toContain('Path must stay inside the vault');
+			const c = await call('create_note', { path: 'file:/Users/someone/Documents/new.md', content: 'x' });
+			expect(c.isError).toBe(true);
+		});
+
+		it('still lets a vault note with the same name win', async () => {
+			const { vault, call } = await withOutsideNote();
+			vault.set('Events/demo-rankings-2026-12-04-to-10.md', 'vault copy');
+			const r = await call('read_note', { path: 'demo-rankings-2026-12-04-to-10.md' });
+			expect(r.text).toContain('vault copy');
+		});
+	});
 });
