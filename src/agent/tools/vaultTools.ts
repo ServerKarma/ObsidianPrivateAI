@@ -1,5 +1,13 @@
 import { Type } from 'typebox';
-import { VaultPort, VaultFileInfo, isMarkdown, normalizeVaultPath, withMarkdownExtension } from '../vault/VaultPort';
+import {
+	VaultPort,
+	VaultFileInfo,
+	isMarkdown,
+	isOutsideVault,
+	normalizeVaultPath,
+	outsideNoteName,
+	withMarkdownExtension,
+} from '../vault/VaultPort';
 import { VaultSearch } from '../search/VaultSearch';
 import { parseTagFilter } from '../search/tags';
 
@@ -91,10 +99,19 @@ export function describeWorkspace(vault: VaultPort, search: VaultSearch): string
 	const rawActive = vault.getActiveNotePath?.() ?? null;
 	const active = rawActive && search.isVisible(rawActive) ? rawActive : null;
 	const others = (vault.getOpenNotePaths?.() ?? []).filter((p) => p !== active && search.isVisible(p));
-	const lines = [`Active note: ${active ?? '(none)'}`];
-	lines.push(others.length ? `Other open notes:\n${others.map((p) => `- ${p}`).join('\n')}` : 'Other open notes: (none)');
+	const lines = [`Active note: ${active ? describeOpenPath(active) : '(none)'}`];
+	lines.push(others.length ? `Other open notes:\n${others.map((p) => `- ${describeOpenPath(p)}`).join('\n')}` : 'Other open notes: (none)');
 	return lines.join('\n');
 }
+
+/** How an open note is named to the model. Notes from outside the vault go by file name, with a warning. */
+function describeOpenPath(path: string): string {
+	if (!isOutsideVault(path)) return path;
+	return `${outsideNoteName(path)} (opened from outside the vault: read_note can read it by this name while it is open; search and the other tools cannot reach it)`;
+}
+
+/** Thrown when a tool is pointed at a note the user opened from outside the vault. */
+class OutsideVaultError extends Error {}
 
 export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 	const { vault, search, confirm } = ctx;
@@ -109,8 +126,33 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 		if (approved !== true) throw new Error(DECLINED_MESSAGE);
 	};
 
+	/**
+	 * The open note from outside the vault that a model-supplied path names (its "file:" path or
+	 * just its file name), if any. Only notes the user has open in a tab are considered.
+	 */
+	const findOutsideNote = (input: string): string | null => {
+		const open = (vault.getOpenNotePaths?.() ?? []).filter(isOutsideVault);
+		const trimmed = input.trim();
+		const exact = open.find((p) => p === trimmed);
+		if (exact) return exact;
+		const bare = (name: string) => name.replace(/\.(md|markdown)$/i, '').toLowerCase();
+		const wanted = bare(outsideNoteName(trimmed));
+		return open.find((p) => bare(outsideNoteName(p)) === wanted) ?? null;
+	};
+
+	const outsideVaultError = (path: string): OutsideVaultError =>
+		new OutsideVaultError(
+			`${outsideNoteName(path)} is open from outside the vault. read_note can read it while it is open, ` +
+				'but it cannot be searched, edited, moved or deleted. Tell the user to move it into the vault for that.',
+		);
+
 	/** Finds a visible note from a model-supplied path, tolerating a missing ".md" or a bare note name. */
 	const resolveNote = (input: string): VaultFileInfo => {
+		if (isOutsideVault(input)) {
+			const outside = findOutsideNote(input);
+			if (outside) throw outsideVaultError(outside);
+			throw new Error(`Path must stay inside the vault: ${input}`);
+		}
 		const path = normalizeVaultPath(input);
 		const candidates = [path, withMarkdownExtension(path)];
 		for (const c of candidates) {
@@ -123,7 +165,37 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 		if (byName.length > 1) {
 			throw new Error(`"${input}" matches several notes; use the full path: ${byName.map((f) => f.path).join(', ')}`);
 		}
+		const outside = findOutsideNote(input);
+		if (outside) throw outsideVaultError(outside);
 		throw new Error(`Note not found: ${input}. Use search_notes or list_notes to find the right path.`);
+	};
+
+	/** One page of a note's lines, with a header that says where it is and how to read on. */
+	const page = (text: string, args: Record<string, unknown>, header: (range: string) => string): string => {
+		const lines = text.split('\n');
+		const start = num(args, 'start_line', 1, 1, Math.max(1, lines.length));
+		const count = num(args, 'max_lines', DEFAULT_READ_LINES, 1, 2000);
+		let body = lines.slice(start - 1, start - 1 + count).join('\n');
+		let end = Math.min(lines.length, start - 1 + count);
+		if (body.length > MAX_READ_CHARS) {
+			body = body.slice(0, MAX_READ_CHARS);
+			end = start - 1 + body.split('\n').length;
+		}
+		const more = end < lines.length ? `\n… more below; call read_note with start_line ${end + 1}` : '';
+		return `# ${header(`lines ${start}-${end} of ${lines.length}`)}\n${body}${more}`;
+	};
+
+	/** Reads a note the user opened from outside the vault, from its open tab (never from disk). */
+	const readOutsideNote = (path: string, args: Record<string, unknown>): string => {
+		const text = vault.readOpenOutsideNote?.(path) ?? null;
+		const name = outsideNoteName(path);
+		if (text === null) {
+			throw new Error(
+				`${name} is open from outside the vault, and its text isn't loaded in Obsidian, so it can't be read. ` +
+					'Ask the user to click its tab and try again, or to move it into the vault.',
+			);
+		}
+		return page(text, args, (range) => `${name} (${range}; opened from outside the vault, read from its open tab)`);
 	};
 
 	const assertWritablePath = (input: string): string => {
@@ -260,27 +332,24 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 			description: 'Read a note. Long notes come back in pages of lines; use start_line to continue.',
 			inputSchema: schema(
 				{
-					path: Type.String({ description: 'Vault path, e.g. "Home/Water Heater.md"' }),
+					path: Type.String({ description: 'Vault path, e.g. "Home/Water Heater.md", or the name of a note the workspace lists as opened from outside the vault' }),
 					start_line: Type.Optional(Type.Integer({ description: 'First line to return, 1-based (default 1)' })),
 					max_lines: Type.Optional(Type.Integer({ description: `Lines to return (default ${DEFAULT_READ_LINES})` })),
 				},
 			),
 			readOnly: true,
 			async run(args) {
-				const file = resolveNote(str(args, 'path'));
-				if (!isMarkdown(file)) throw new Error(`${file.path} is not a markdown note`);
-				const lines = (await vault.read(file.path)).split('\n');
-				const start = num(args, 'start_line', 1, 1, Math.max(1, lines.length));
-				const count = num(args, 'max_lines', DEFAULT_READ_LINES, 1, 2000);
-				let body = lines.slice(start - 1, start - 1 + count).join('\n');
-				let end = Math.min(lines.length, start - 1 + count);
-				if (body.length > MAX_READ_CHARS) {
-					body = body.slice(0, MAX_READ_CHARS);
-					end = start - 1 + body.split('\n').length;
+				let file: VaultFileInfo;
+				try {
+					file = resolveNote(str(args, 'path'));
+				} catch (e) {
+					const outside = e instanceof OutsideVaultError ? findOutsideNote(str(args, 'path')) : null;
+					if (outside) return readOutsideNote(outside, args);
+					throw e;
 				}
-				const header = `# ${file.path} (lines ${start}-${end} of ${lines.length}, modified ${new Date(file.mtime).toISOString().slice(0, 10)})`;
-				const more = end < lines.length ? `\n… more below; call read_note with start_line ${end + 1}` : '';
-				return `${header}\n${body}${more}`;
+				if (!isMarkdown(file)) throw new Error(`${file.path} is not a markdown note`);
+				const text = await vault.read(file.path);
+				return page(text, args, (range) => `${file.path} (${range}, modified ${new Date(file.mtime).toISOString().slice(0, 10)})`);
 			},
 		},
 		{
@@ -354,7 +423,8 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 				let existing: VaultFileInfo | null;
 				try {
 					existing = resolveNote(str(args, 'path'));
-				} catch {
+				} catch (e) {
+					if (e instanceof OutsideVaultError) throw e;
 					existing = null;
 				}
 				if (!existing) {

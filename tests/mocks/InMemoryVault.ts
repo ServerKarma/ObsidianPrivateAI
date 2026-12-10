@@ -11,6 +11,8 @@ export class InMemoryVault implements VaultPort {
 	readonly trashed: string[] = [];
 	active: string | null = null;
 	open: string[] = [];
+	/** Text of open tabs showing notes from outside the vault ("file:" paths), as their editors hold it. */
+	outsideTabs = new Map<string, string>();
 	private clock = 1_700_000_000_000;
 
 	constructor(initial: Record<string, string> = {}) {
@@ -77,5 +79,9 @@ export class InMemoryVault implements VaultPort {
 
 	getOpenNotePaths(): string[] {
 		return this.open;
+	}
+
+	readOpenOutsideNote(path: string): string | null {
+		return this.open.includes(path) ? this.outsideTabs.get(path) ?? null : null;
 	}
 }
