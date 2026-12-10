@@ -122,6 +122,21 @@ const noZod3Runtime = {
 	}
 };
 
+// TypeBox (the tool schemas) can compile validators into code with new Function() when the
+// environment allows it. The plugin never compiles TypeBox schemas, but the bundled
+// Environment module still carries that code path. Replace it with one that reports dynamic
+// code as unavailable, so TypeBox always uses its interpreted checks and the bundle has no
+// eval-style code.
+const noTypeboxCodegen = {
+	name: 'no-typebox-codegen',
+	setup(build) {
+		build.onLoad({ filter: /[\\/]typebox[\\/]build[\\/]system[\\/]environment[\\/]evaluate\.mjs$/ }, () => ({
+			contents: "export function CanEvaluate() { return false; }\nexport function Evaluate() { throw new Error('Dynamic code is disabled in Private Local AI.'); }",
+			loader: 'js',
+		}));
+	}
+};
+
 const buildOptions = {
 	banner: {
 		js: banner,
@@ -159,7 +174,7 @@ const buildOptions = {
 	define: {
 		'process.env': '{}',
 	},
-	plugins: [stubUnusedPiProviders, noEnvironmentLookups, noCodegenSchemaValidator, noZod3Runtime],
+	plugins: [stubUnusedPiProviders, noEnvironmentLookups, noCodegenSchemaValidator, noZod3Runtime, noTypeboxCodegen],
 };
 
 if (!prod) {
