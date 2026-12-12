@@ -71,6 +71,8 @@ const MAX_SAVED_CHATS = 100;
 
 /** The hint in the empty message box. A working server gets no greeting message in the chat itself. */
 const INPUT_PLACEHOLDER = `Where should we start?`;
+/** Hint in the message box once the conversation has started. */
+const FOLLOW_UP_PLACEHOLDER = `Ask Private Local AI`;
 
 export class ChatView extends ItemView {
 	private messages: ChatMessage[] = [];
@@ -950,6 +952,7 @@ export class ChatView extends ItemView {
 
 	private async addMessage(message: ChatMessage): Promise<void> {
 		this.messages.push(message);
+		if (message.role === 'user') this.updatePlaceholder();
 		// Sending a question always brings the conversation back into view.
 		if (message.role === 'user') this.followOutput = true;
 		await this.renderMessage(message);
@@ -1209,8 +1212,15 @@ export class ChatView extends ItemView {
 		this.inputElement.focus();
 	}
 
+	/** "Where should we start?" in a new chat, "Ask Private Local AI" once something was asked. */
+	private updatePlaceholder(): void {
+		const started = this.messages.some(m => m.role === 'user');
+		this.inputElement.setAttribute('placeholder', started ? FOLLOW_UP_PLACEHOLDER : INPUT_PLACEHOLDER);
+	}
+
 	private clearChatDisplay(): void {
 		this.messages = [];
+		this.updatePlaceholder();
 		this.messageContainer.empty();
 		this.followOutput = true;
 		this.streamingThinkingState.clear();

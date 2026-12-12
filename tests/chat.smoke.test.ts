@@ -162,6 +162,13 @@ describe('Obsidian chat smoke test', () => {
       expect(message.querySelectorAll('.local-llm-message-actions .local-llm-copy-button').length).toBe(1);
       expect(message.querySelectorAll('button').length).toBe(1);
     }
+
+    // Once something was asked, the message box hint changes; a new chat brings the first one back.
+    expect(input.getAttribute('placeholder')).toBe('Ask Private Local AI');
+    (view.containerEl.querySelector('.local-llm-new-chat-button') as HTMLButtonElement).click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(input.getAttribute('placeholder')).toBe('Where should we start?');
+    expect(view.containerEl.querySelector('.local-llm-message-user')).toBeNull();
   });
 
   it('streams think tags into collapsible thinking blocks without exposing raw tags', async () => {
