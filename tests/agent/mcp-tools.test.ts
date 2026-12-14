@@ -318,6 +318,35 @@ describe('built-in MCP server', () => {
 			expect(c.isError).toBe(true);
 		});
 
+		it('does not substitute an open outside note for a different path with the same name', async () => {
+			const { call } = await withOutsideNote();
+			for (const path of [
+				'Archive/demo-rankings-2026-12-04-to-10.md',
+				'file:/Users/someone/Documents/demo-rankings-2026-12-04-to-10.md',
+			]) {
+				const r = await call('read_note', { path });
+				expect(r.isError).toBe(true);
+				expect(r.text).not.toContain('Voice notes');
+			}
+		});
+
+		it('refuses an ambiguous outside note name', async () => {
+			const { vault, call, asked } = await withOutsideNote();
+			const other = 'file:/Users/someone/Documents/demo-rankings-2026-12-04-to-10.md';
+			vault.open.push(other);
+			vault.outsideTabs.set(other, 'a different private note');
+			const read = await call('read_note', { path: 'demo-rankings-2026-12-04-to-10.md' });
+			expect(read.isError).toBe(true);
+			expect(read.text).toContain('matches several notes');
+			expect(read.text).not.toContain('private note');
+			const exact = await call('read_note', { path: OUTSIDE });
+			expect(exact.isError).toBe(false);
+			expect(exact.text).toContain('Voice notes');
+			const append = await call('append_to_note', { path: 'demo-rankings-2026-12-04-to-10.md', content: 'x' });
+			expect(append.isError).toBe(true);
+			expect(asked).toEqual([]);
+		});
+
 		it('still lets a vault note with the same name win', async () => {
 			const { vault, call } = await withOutsideNote();
 			vault.set('Events/demo-rankings-2026-12-04-to-10.md', 'vault copy');
