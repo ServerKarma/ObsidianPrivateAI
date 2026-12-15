@@ -14,8 +14,11 @@ export class ObsidianVaultAdapter implements VaultPort {
 	 * file on disk; the agent must never reach those, so they are refused here.
 	 */
 	private vaultFile(path: string): TFile | null {
+		// Checked after normalizePath too: it drops leading slashes, so "/file:/x" becomes "file:/x".
 		if (isOutsideVault(path)) return null;
-		return this.app.vault.getFileByPath(normalizePath(path));
+		const normalized = normalizePath(path);
+		if (isOutsideVault(normalized)) return null;
+		return this.app.vault.getFileByPath(normalized);
 	}
 
 	private fileAt(path: string): TFile {
@@ -47,8 +50,8 @@ export class ObsidianVaultAdapter implements VaultPort {
 	}
 
 	async create(path: string, content: string): Promise<void> {
-		if (isOutsideVault(path)) throw new Error(`Path must stay inside the vault: ${path}`);
 		const p = normalizePath(path);
+		if (isOutsideVault(path) || isOutsideVault(p)) throw new Error(`Path must stay inside the vault: ${path}`);
 		await this.ensureFolder(p);
 		await this.app.vault.create(p, content);
 	}
@@ -58,8 +61,8 @@ export class ObsidianVaultAdapter implements VaultPort {
 	}
 
 	async rename(from: string, to: string): Promise<void> {
-		if (isOutsideVault(to)) throw new Error(`Path must stay inside the vault: ${to}`);
 		const target = normalizePath(to);
+		if (isOutsideVault(to) || isOutsideVault(target)) throw new Error(`Path must stay inside the vault: ${to}`);
 		await this.ensureFolder(target);
 		// fileManager (not vault) so Obsidian rewrites links to the note.
 		await this.app.fileManager.renameFile(this.fileAt(from), target);

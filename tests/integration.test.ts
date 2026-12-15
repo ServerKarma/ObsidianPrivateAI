@@ -140,6 +140,7 @@ function createAppStub(files: Array<{ path: string; basename: string; extension:
       cachedRead: vi.fn(async () => ''),
       getMarkdownFiles: vi.fn(() => tfiles),
       getAbstractFileByPath: vi.fn((path: string) => tfiles.find((f) => f.path === path) ?? null),
+      getFileByPath: vi.fn((path: string) => tfiles.find((f) => f.path === path) ?? null),
     },
     metadataCache: { getFileCache: vi.fn(() => null) },
     setting: { open: vi.fn(), openTabById: vi.fn() },
@@ -217,6 +218,31 @@ describe('Integration: chat view through the Pi agent and MCP tools', () => {
     expect(rendered).toContain('Read 1 note');
     expect(rendered).not.toContain('relevant');
     expect(view.containerEl.querySelector('.local-llm-context-mode-container')).toBeNull();
+  });
+
+  it('never hands a "file:" path from the model to Obsidian, which would look it up on disk', async () => {
+    const probes = [
+      'file:\\\\attacker.example\\share\\notes.md',
+      '/file:/Users/someone/.ssh/id_rsa',
+      'file:/Users/someone/Documents/taxes.md',
+    ];
+    faux.setResponses([
+      fauxAssistantMessage(probes.map((path) => fauxToolCall('read_note', { path })), { stopReason: 'toolUse' }),
+      fauxAssistantMessage(fauxText('I can only read notes in your vault.')),
+    ]);
+
+    const files = [QUANTUM_ARTICLE];
+    const app = createAppStub(files);
+    const view = new ChatView(new WorkspaceLeaf(app) as any, createPluginStub(files) as any);
+    await view.onOpen();
+    await ask(view, 'read my files');
+
+    const lookups = [
+      ...app.vault.getFileByPath.mock.calls,
+      ...app.vault.getAbstractFileByPath.mock.calls,
+    ].map(([path]) => String(path));
+    expect(lookups.filter((path) => /file:/i.test(path))).toEqual([]);
+    expect(view.containerEl.textContent ?? '').not.toContain('Read 1 note');
   });
 
   it('searches the whole vault for other questions, with BM25', async () => {

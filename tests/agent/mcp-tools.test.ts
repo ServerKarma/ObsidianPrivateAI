@@ -318,6 +318,19 @@ describe('built-in MCP server', () => {
 			expect(c.isError).toBe(true);
 		});
 
+		it('refuses "file:" paths hidden behind leading slashes', async () => {
+			const { call, asked } = await withOutsideNote();
+			for (const path of [`/${OUTSIDE}`, `//${OUTSIDE}`, `\\${OUTSIDE}`, '/file:\\\\attacker.example\\share\\x.md']) {
+				const r = await call('read_note', { path });
+				expect(r.isError, path).toBe(true);
+				expect(r.text, path).toContain('Path must stay inside the vault');
+				expect(r.text, path).not.toContain('Voice notes');
+				const c = await call('create_note', { path, content: 'x' });
+				expect(c.isError, path).toBe(true);
+			}
+			expect(asked).toEqual([]);
+		});
+
 		it('does not substitute an open outside note for a different path with the same name', async () => {
 			const { call } = await withOutsideNote();
 			for (const path of [
