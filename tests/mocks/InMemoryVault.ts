@@ -82,6 +82,8 @@ export class InMemoryVault implements VaultPort {
 	}
 
 	readOpenOutsideNote(path: string): string | null {
-		return this.open.includes(path) ? this.outsideTabs.get(path) ?? null : null;
+		// Mirrors ObsidianVaultAdapter: only the active tab's text is readable, never an inactive one.
+		if (this.active !== path || !this.open.includes(path)) return null;
+		return this.outsideTabs.get(path) ?? null;
 	}
 }

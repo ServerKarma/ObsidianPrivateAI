@@ -318,6 +318,22 @@ describe('built-in MCP server', () => {
 			expect(c.isError).toBe(true);
 		});
 
+		it('does not read an active outside note excluded by the visibility rules', async () => {
+			const { vault, call } = await withOutsideNote();
+			const hidden = 'file:/Users/someone/.private/credentials.md';
+			vault.active = hidden;
+			vault.open.push(hidden);
+			vault.outsideTabs.set(hidden, 'hidden content');
+			const workspace = await call('get_open_notes');
+			expect(workspace.text).toContain('Active note: (none)');
+			expect(workspace.text).not.toContain('credentials');
+			for (const path of [hidden, 'credentials.md']) {
+				const result = await call('read_note', { path });
+				expect(result.isError).toBe(true);
+				expect(result.text).not.toContain('hidden content');
+			}
+		});
+
 		it('does not substitute an open outside note for a different path with the same name', async () => {
 			const { call } = await withOutsideNote();
 			for (const path of [
@@ -330,21 +346,46 @@ describe('built-in MCP server', () => {
 			}
 		});
 
-		it('refuses an ambiguous outside note name', async () => {
+		it('keeps inactive outside tabs out of the workspace and refuses to read them', async () => {
 			const { vault, call, asked } = await withOutsideNote();
 			const other = 'file:/Users/someone/Documents/demo-rankings-2026-12-04-to-10.md';
+			const differentlyNamed = 'file:/Users/someone/Documents/tax-return.md';
 			vault.open.push(other);
+			vault.open.push(differentlyNamed);
 			vault.outsideTabs.set(other, 'a different private note');
+			vault.outsideTabs.set(differentlyNamed, 'tax details');
+			const workspace = await call('get_open_notes');
+			expect(workspace.text).not.toContain('tax-return');
+			expect(workspace.text).not.toContain('a different private note');
 			const read = await call('read_note', { path: 'demo-rankings-2026-12-04-to-10.md' });
-			expect(read.isError).toBe(true);
-			expect(read.text).toContain('matches several notes');
-			expect(read.text).not.toContain('private note');
+			expect(read.isError).toBe(false);
+			expect(read.text).toContain('Voice notes');
+			const inactive = await call('read_note', { path: other });
+			expect(inactive.isError).toBe(true);
+			expect(inactive.text).not.toContain('private note');
+			expect((await call('read_note', { path: 'tax-return.md' })).isError).toBe(true);
 			const exact = await call('read_note', { path: OUTSIDE });
 			expect(exact.isError).toBe(false);
 			expect(exact.text).toContain('Voice notes');
 			const append = await call('append_to_note', { path: 'demo-rankings-2026-12-04-to-10.md', content: 'x' });
 			expect(append.isError).toBe(true);
 			expect(asked).toEqual([]);
+
+			vault.active = 'Home/Dishwasher Repair.md';
+			const afterSwitch = await call('get_open_notes');
+			expect(afterSwitch.text).not.toContain('demo-rankings');
+			for (const path of [OUTSIDE, other, differentlyNamed, 'demo-rankings-2026-12-04-to-10.md']) {
+				const result = await call('read_note', { path });
+				expect(result.isError).toBe(true);
+				expect(result.text).not.toContain('Voice notes');
+				expect(result.text).not.toContain('private note');
+			}
+
+			vault.active = other;
+			const newlyActive = await call('read_note', { path: other });
+			expect(newlyActive.isError).toBe(false);
+			expect(newlyActive.text).toContain('a different private note');
+			expect((await call('read_note', { path: OUTSIDE })).isError).toBe(true);
 		});
 
 		it('still lets a vault note with the same name win', async () => {
