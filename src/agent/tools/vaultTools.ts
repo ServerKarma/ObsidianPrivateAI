@@ -133,11 +133,15 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 	const findOutsideNote = (input: string): string | null => {
 		const open = (vault.getOpenNotePaths?.() ?? []).filter(isOutsideVault);
 		const trimmed = input.trim();
-		const exact = open.find((p) => p === trimmed);
-		if (exact) return exact;
+		// A full path must identify that exact open tab. Never fall back to another
+		// outside note merely because its file name matches.
+		if (isOutsideVault(trimmed)) return open.find((p) => p === trimmed) ?? null;
+		if (trimmed.includes('/') || trimmed.includes('\\')) return null;
 		const bare = (name: string) => name.replace(/\.(md|markdown)$/i, '').toLowerCase();
-		const wanted = bare(outsideNoteName(trimmed));
-		return open.find((p) => bare(outsideNoteName(p)) === wanted) ?? null;
+		const wanted = bare(trimmed);
+		const matches = open.filter((p) => bare(outsideNoteName(p)) === wanted);
+		if (matches.length > 1) throw new OutsideVaultError(`${trimmed} matches several notes opened from outside the vault. Ask the user to close the other tabs or move the intended note into the vault.`);
+		return matches[0] ?? null;
 	};
 
 	const outsideVaultError = (path: string): OutsideVaultError =>
