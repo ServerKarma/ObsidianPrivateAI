@@ -13,6 +13,7 @@ import { generateChatTitle } from '../services/chatTitles';
 import { isNearBottom, SCROLL_UP_KEYS } from './scrollFollow';
 import { StreamRenderPacer } from './streamRender';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
+import { vaultPathOrNull, withMarkdownExtension } from '../agent/vault/VaultPort';
 
 export const CHAT_VIEW_TYPE = 'local-llm-chat-view';
 
@@ -429,11 +430,13 @@ export class ChatView extends ItemView {
 	}
 
 	private trackReadNote(args: unknown, notesRead: Map<string, UsedNote>): void {
-		const raw = (args as { path?: unknown } | undefined)?.path;
-		if (typeof raw !== 'string') return;
-		const candidates = [raw, raw.endsWith('.md') ? raw : `${raw}.md`];
-		for (const path of candidates) {
-			const file = this.app.vault.getAbstractFileByPath(path);
+		// The path comes straight from the model, before the tool has checked it. Obsidian resolves a
+		// "file:" path to any file on disk (on Windows a "file:" path to a network share even reaches
+		// out over the network), so only ever look up a checked vault path here.
+		const path = vaultPathOrNull((args as { path?: unknown } | undefined)?.path);
+		if (!path) return;
+		for (const candidate of [path, withMarkdownExtension(path)]) {
+			const file = this.app.vault.getFileByPath(candidate);
 			if (file instanceof TFile) {
 				notesRead.set(file.path, { title: file.basename, path: file.path });
 				return;
