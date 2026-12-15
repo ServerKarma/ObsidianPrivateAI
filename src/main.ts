@@ -2,7 +2,7 @@ import { App, DropdownComponent, Notice, Plugin, PluginSettingTab, SettingDefini
 import { ChatView } from './views/ChatView';
 import { LoggingUtility } from './utils/LoggingUtility';
 import { AgentRuntime } from './agent/obsidian/AgentRuntime';
-import { ChatAgentError, PiChatAgent } from './agent/pi/PiChatAgent';
+import { ChatAgentError, NO_TOOL_ROUND_LIMIT, PiChatAgent } from './agent/pi/PiChatAgent';
 import { imageResultMessage, imagesUnavailableMessage, noModelsMessage, noToolSupportMessage, noVisionMessage, serverOfflineMessage, smallContextMessage } from './services/modelGuidance';
 import { guessServerType, isPresetEndpoint, isServerType, SERVER_CHOICES, ServerType, serverProfile } from './services/localServers';
 import { remoteServerWarning } from './services/serverLocation';
@@ -59,6 +59,12 @@ export interface LocalLLMSettings {
 const LEGACY_DEFAULT_SYSTEM_PROMPT = "You are a helpful assistant with access to the user's Obsidian vault. When provided with context from their notes, use that information to provide more accurate and relevant responses. Reference specific notes when appropriate, but focus on answering the user's question clearly and concisely.";
 
 /** Settings that no longer exist (the embedding pipeline, the old MCP listener, and the model parameters the local server now decides), dropped from data.json on load. */
+/** Tool rounds per question: enough for long research by default. */
+const DEFAULT_TOOL_ROUNDS = 50;
+/** The default before long research; a saved value equal to it is moved to the new default. */
+const LEGACY_DEFAULT_TOOL_ROUNDS = 8;
+const TOOL_ROUND_CHOICES = [10, 25, 50, 100, 200, NO_TOOL_ROUND_LIMIT];
+
 const REMOVED_SETTINGS = ['searchMaxResults', 'searchContextPercentage', 'searchThreshold', 'enableRAG', 'ragThreshold', 'ragMaxResults', 'embeddingEndpoint', 'embeddingModel', 'contextMode', 'mcpServerEnabled', 'mcpServerPort', 'mcpServerToken', 'contextWindow', 'maxTokens', 'temperature'];
 
 export const DEFAULT_SETTINGS: LocalLLMSettings = {
@@ -68,7 +74,7 @@ export const DEFAULT_SETTINGS: LocalLLMSettings = {
 	enableDeveloperLogging: false,
 	// Read-only until the user turns this on (the agent asks the first time it wants to change a note)
 	allowNoteChanges: false,
-	maxToolRounds: 8,
+	maxToolRounds: DEFAULT_TOOL_ROUNDS,
 	enableImageTextExtraction: true,
 	excludedFolders: [],
 	excludedFilePatterns: [],
@@ -312,6 +318,11 @@ export default class LocalLLMPlugin extends Plugin {
 		if (!isServerType(data.serverType)) {
 			// Saved before the server choice existed: tell it from the endpoint's port.
 			data.serverType = guessServerType(typeof data.apiEndpoint === 'string' ? data.apiEndpoint : DEFAULT_SETTINGS.apiEndpoint);
+			changed = true;
+		}
+		if (data.maxToolRounds === LEGACY_DEFAULT_TOOL_ROUNDS) {
+			// The old default was too low for long research; a value someone picked is kept.
+			data.maxToolRounds = DEFAULT_TOOL_ROUNDS;
 			changed = true;
 		}
 		if (Array.isArray(data.promptTemplates) && data.promptTemplates.length === 0) {
@@ -718,16 +729,19 @@ class LocalLLMSettingTab extends PluginSettingTab {
 					},
 					{
 						name: 'Max tool rounds',
-						desc: 'How many rounds of searching and reading the AI may do before it has to answer.',
+						desc: 'How many rounds of searching and reading the AI may do for one question before it has to answer. Raise it for long research tasks. You can stop a long answer at any time with Stop. Long research also needs a model loaded with a large context in your local server.',
 						render: (setting) => {
-							setting.addSlider(slider => {
-								slider.setLimits(1, 20, 1)
-									.setValue(settings.maxToolRounds)
+							setting.addDropdown(dropdown => {
+								const choices = [...TOOL_ROUND_CHOICES];
+								if (!choices.includes(settings.maxToolRounds)) choices.push(settings.maxToolRounds);
+								for (const n of choices.sort((a, b) => (a || Infinity) - (b || Infinity))) {
+									dropdown.addOption(String(n), n === NO_TOOL_ROUND_LIMIT ? 'No limit' : String(n));
+								}
+								dropdown.setValue(String(settings.maxToolRounds))
 									.onChange(async (value) => {
-										settings.maxToolRounds = value;
+										settings.maxToolRounds = Number(value);
 										await save();
 									});
-								slider.sliderEl.addClass('local-llm-settings-slider');
 							});
 						},
 					},

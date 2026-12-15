@@ -13,7 +13,7 @@ export interface PiChatSettings {
 	model?: string;
 	/** User preferences appended to the system prompt. */
 	systemPrompt: string;
-	/** Max rounds of tool calls before the agent must answer. */
+	/** Max rounds of tool calls before the agent must answer; NO_TOOL_ROUND_LIMIT (0) for no limit. */
 	maxToolRounds: number;
 }
 
@@ -31,6 +31,22 @@ export const FALLBACK_CONTEXT_WINDOW = 8192;
 
 /** Share of the context window history may fill; the rest is left for the model's reply. */
 const HISTORY_SHARE = 0.75;
+
+/** maxToolRounds value for no limit: the agent works until it answers or the user stops it. */
+export const NO_TOOL_ROUND_LIMIT = 0;
+
+/** Rounds in a row that only repeat earlier calls before the model is told to move on, and before the run is stopped. */
+const REPEAT_ROUNDS_NUDGE = 3;
+const REPEAT_ROUNDS_STOP = 6;
+
+/** Tools that change the vault: after one, repeating an earlier read is expected, not a loop. */
+const WRITE_TOOLS = new Set(['create_note', 'edit_note', 'move_note', 'delete_note']);
+
+/** Tool results kept whole when a long run no longer fits the context; older ones are shortened. */
+const KEEP_RECENT_TOOL_RESULTS = 4;
+/** How much of a shortened tool result is kept. */
+const SHORTENED_RESULT_CHARS = 600;
+export const SHORTENED_RESULT_NOTE = '[Older tool result shortened to fit the model\'s context. Run the tool again if you need it in full.]';
 
 export type ChatAgentEvent =
 	| { type: 'text'; delta: string }
@@ -168,11 +184,64 @@ export function pruneToBudget(messages: AgentMessage[], maxChars: number): Agent
 				break;
 			}
 		}
-		if (next < 0) break; // Only the current exchange is left; keep it.
+		if (next < 0) break; // Only the current exchange is left; shorten its tool results below.
 		for (let i = start; i < next; i++) total -= messageChars(messages[i]);
 		start = next;
 	}
-	return start === 0 ? messages : messages.slice(start);
+	const kept = start === 0 ? messages : messages.slice(start);
+	return total > maxChars ? shortenToolResults(kept, total, maxChars) : kept;
+}
+
+function shortenText(content: ToolResultContent, keepChars: number): ToolResultContent {
+	const text = content.map((c) => (c.type === 'text' ? c.text : '')).join('\n');
+	const head = keepChars > 0 && text.length > keepChars ? `${text.slice(0, keepChars)}…\n` : keepChars > 0 ? `${text}\n` : '';
+	return [{ type: 'text', text: `${head}${SHORTENED_RESULT_NOTE}` }];
+}
+
+type ToolResultContent = Array<{ type: 'text'; text: string } | { type: string; text?: string }>;
+
+/**
+ * A long research run (one question, many tool calls) can outgrow the context on its own.
+ * Then the oldest tool results are shortened, oldest first, until it fits: first to their
+ * opening lines, then to a note. The newest few stay whole, and every tool call keeps its
+ * result, so the model still sees what it did and can run a call again. The model's own
+ * words (its notes on what it found) are never cut.
+ */
+function shortenToolResults(messages: AgentMessage[], total: number, maxChars: number): AgentMessage[] {
+	const resultIdx: number[] = [];
+	messages.forEach((m, i) => {
+		if (m.role === 'toolResult') resultIdx.push(i);
+	});
+	const older = resultIdx.slice(0, Math.max(0, resultIdx.length - KEEP_RECENT_TOOL_RESULTS));
+	const out = [...messages];
+	for (const keepChars of [SHORTENED_RESULT_CHARS, 0]) {
+		for (const i of older) {
+			if (total <= maxChars) return out;
+			const m = out[i] as AgentMessage & { content: ToolResultContent };
+			const before = messageChars(m);
+			const shortened = { ...m, content: shortenText(m.content, keepChars) } as AgentMessage;
+			const after = messageChars(shortened);
+			if (after >= before) continue;
+			out[i] = shortened;
+			total -= before - after;
+		}
+	}
+	return out;
+}
+
+/**
+ * Records the round's tool calls and says whether every one of them repeats a call
+ * already made for this question. A vault change clears the record, since reading
+ * a note again after changing it is expected.
+ */
+function onlyRepeats(assistantMessage: unknown, seen: Set<string>): boolean {
+	const content = (assistantMessage as { content?: unknown }).content;
+	const calls = (Array.isArray(content) ? content : []) as Array<{ type?: string; name?: string; arguments?: unknown }>;
+	const keys = calls.filter((c) => c.type === 'toolCall').map((c) => `${c.name ?? ''} ${JSON.stringify(c.arguments ?? {})}`);
+	const repeated = keys.length > 0 && keys.every((k) => seen.has(k));
+	if (calls.some((c) => c.type === 'toolCall' && WRITE_TOOLS.has(c.name ?? ''))) seen.clear();
+	else for (const k of keys) seen.add(k);
+	return repeated;
 }
 
 /**
@@ -221,7 +290,11 @@ export class PiChatAgent {
 		let runaway = false;
 		// Pi has no turn cap: past the soft limit tools are refused, and if the model
 		// keeps calling them anyway the run is stopped.
+		const limited = settings.maxToolRounds > NO_TOOL_ROUND_LIMIT;
 		const hardLimit = settings.maxToolRounds + 2;
+		// Long runs are only stopped when the model is stuck: round after round of calls it already made.
+		const seenCalls = new Set<string>();
+		let repeatRounds = 0;
 		const apiKey = settings.apiKey || 'not-needed';
 		const agent = new Agent({
 			initialState: {
@@ -240,14 +313,18 @@ export class PiChatAgent {
 				if (assistantMessage !== lastAssistant) {
 					lastAssistant = assistantMessage;
 					toolRounds++;
+					repeatRounds = onlyRepeats(assistantMessage, seenCalls) ? repeatRounds + 1 : 0;
 				}
-				if (toolRounds > hardLimit) {
+				if ((limited && toolRounds > hardLimit) || repeatRounds >= REPEAT_ROUNDS_STOP) {
 					runaway = true;
 					agent.abort();
 					return { block: true, reason: 'Stopped: too many tool calls.' };
 				}
-				if (toolRounds > settings.maxToolRounds) {
+				if (limited && toolRounds > settings.maxToolRounds) {
 					return { block: true, reason: 'Tool limit reached for this question. Answer now with what you have found.' };
+				}
+				if (repeatRounds >= REPEAT_ROUNDS_NUDGE) {
+					return { block: true, reason: 'You already made these exact calls earlier in this question; their results are above. Try something different, or answer with what you have found.' };
 				}
 				return undefined;
 			},
