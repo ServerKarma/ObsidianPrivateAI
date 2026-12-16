@@ -73,13 +73,17 @@ export class ObsidianVaultAdapter implements VaultPort {
 		await this.app.fileManager.trashFile(this.fileAt(path));
 	}
 
-	getActiveNotePath(): string | null {
+	private activeMarkdownView(): MarkdownView | null {
 		const focused = this.app.workspace.getActiveViewOfType(MarkdownView);
-		if (focused?.file) return focused.file.path;
+		if (focused?.file) return focused;
 		// While the user types in the chat pane, the chat has focus. The note they are looking at is
 		// the most recently used leaf in the main editor area.
 		const leaf = this.app.workspace.getMostRecentLeaf(this.app.workspace.rootSplit);
-		return leaf?.view instanceof MarkdownView ? leaf.view.file?.path ?? null : null;
+		return leaf?.view instanceof MarkdownView ? leaf.view : null;
+	}
+
+	getActiveNotePath(): string | null {
+		return this.activeMarkdownView()?.file?.path ?? null;
 	}
 
 	getOpenNotePaths(): string[] {
@@ -92,11 +96,10 @@ export class ObsidianVaultAdapter implements VaultPort {
 	}
 
 	readOpenOutsideNote(path: string): string | null {
-		if (!isOutsideVault(path)) return null;
-		for (const leaf of this.app.workspace.getLeavesOfType('markdown')) {
-			// A tab that hasn't been shown since Obsidian started is not loaded yet (no MarkdownView).
-			if (leaf.view instanceof MarkdownView && leaf.view.file?.path === path) return leaf.view.getViewData();
-		}
-		return null;
+		// Recheck at the read boundary in case focus changed after tool resolution.
+		// Read this view rather than the first tab with the same path: two editor tabs
+		// can hold different unsaved text for the same outside file.
+		const view = this.activeMarkdownView();
+		return isOutsideVault(path) && view?.file?.path === path ? view.getViewData() : null;
 	}
 }

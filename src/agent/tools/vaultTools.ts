@@ -97,8 +97,11 @@ function describeFile(f: VaultFileInfo): string {
  */
 export function describeWorkspace(vault: VaultPort, search: VaultSearch): string {
 	const rawActive = vault.getActiveNotePath?.() ?? null;
-	const active = rawActive && search.isVisible(rawActive) ? rawActive : null;
-	const others = (vault.getOpenNotePaths?.() ?? []).filter((p) => p !== active && search.isVisible(p));
+	const active = rawActive && search.isVisible(rawActive) &&
+		(!isOutsideVault(rawActive) || vault.getOpenNotePaths?.().includes(rawActive)) ? rawActive : null;
+	// An inactive outside-vault tab is not part of the agent's workspace. Even its
+	// name may be sensitive, and merely leaving it open must not grant read access.
+	const others = (vault.getOpenNotePaths?.() ?? []).filter((p) => p !== active && !isOutsideVault(p) && search.isVisible(p));
 	const lines = [`Active note: ${active ? describeOpenPath(active) : '(none)'}`];
 	lines.push(others.length ? `Other open notes:\n${others.map((p) => `- ${describeOpenPath(p)}`).join('\n')}` : 'Other open notes: (none)');
 	return lines.join('\n');
@@ -107,7 +110,7 @@ export function describeWorkspace(vault: VaultPort, search: VaultSearch): string
 /** How an open note is named to the model. Notes from outside the vault go by file name, with a warning. */
 function describeOpenPath(path: string): string {
 	if (!isOutsideVault(path)) return path;
-	return `${outsideNoteName(path)} (opened from outside the vault: read_note can read it by this name while it is open; search and the other tools cannot reach it)`;
+	return `${outsideNoteName(path)} (opened from outside the vault: read_note can read it by this name while it is active; search and the other tools cannot reach it)`;
 }
 
 /** Thrown when a tool is pointed at a note the user opened from outside the vault. */
@@ -127,26 +130,24 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 	};
 
 	/**
-	 * The open note from outside the vault that a model-supplied path names (its "file:" path or
-	 * just its file name), if any. Only notes the user has open in a tab are considered.
+	 * The active note from outside the vault that a model-supplied path names (its "file:" path or
+	 * just its file name), if any. Other open tabs do not grant the agent access.
 	 */
 	const findOutsideNote = (input: string): string | null => {
-		const open = (vault.getOpenNotePaths?.() ?? []).filter(isOutsideVault);
+		const active = vault.getActiveNotePath?.() ?? null;
+		if (!active || !isOutsideVault(active) || !search.isVisible(active) || !vault.getOpenNotePaths?.().includes(active)) return null;
 		const trimmed = input.trim();
 		// A full path must identify that exact open tab. Never fall back to another
 		// outside note merely because its file name matches.
-		if (isOutsideVault(trimmed)) return open.find((p) => p === trimmed) ?? null;
+		if (isOutsideVault(trimmed)) return active === trimmed ? active : null;
 		if (trimmed.includes('/') || trimmed.includes('\\')) return null;
 		const bare = (name: string) => name.replace(/\.(md|markdown)$/i, '').toLowerCase();
-		const wanted = bare(trimmed);
-		const matches = open.filter((p) => bare(outsideNoteName(p)) === wanted);
-		if (matches.length > 1) throw new OutsideVaultError(`${trimmed} matches several notes opened from outside the vault. Ask the user to close the other tabs or move the intended note into the vault.`);
-		return matches[0] ?? null;
+		return bare(outsideNoteName(active)) === bare(trimmed) ? active : null;
 	};
 
 	const outsideVaultError = (path: string): OutsideVaultError =>
 		new OutsideVaultError(
-			`${outsideNoteName(path)} is open from outside the vault. read_note can read it while it is open, ` +
+			`${outsideNoteName(path)} is active outside the vault. read_note can read it while it is active, ` +
 				'but it cannot be searched, edited, moved or deleted. Tell the user to move it into the vault for that.',
 		);
 
@@ -195,8 +196,8 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 		const name = outsideNoteName(path);
 		if (text === null) {
 			throw new Error(
-				`${name} is open from outside the vault, and its text isn't loaded in Obsidian, so it can't be read. ` +
-					'Ask the user to click its tab and try again, or to move it into the vault.',
+				`${name} is open from outside the vault, but it is no longer active or its text isn't loaded in Obsidian, so it can't be read. ` +
+					'Ask the user to select its tab and try again, or to move it into the vault.',
 			);
 		}
 		return page(text, args, (range) => `${name} (${range}; opened from outside the vault, read from its open tab)`);

@@ -32,8 +32,8 @@ export interface VaultPort {
 	getOpenNotePaths?(): string[];
 	/**
 	 * The text of a note the user opened in Obsidian from outside the vault (see isOutsideVault),
-	 * exactly as its open editor tab holds it. Null when no loaded tab shows that path. Never reads
-	 * the disk: the agent can see such a note only while the user has it open.
+	 * exactly as its active editor tab holds it. Null when no loaded active tab shows that path.
+	 * Never reads the disk: the agent can see such a note only while it is active.
 	 */
 	readOpenOutsideNote?(path: string): string | null;
 }
