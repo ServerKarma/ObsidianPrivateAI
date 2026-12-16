@@ -82,7 +82,23 @@ export function normalizeVaultPath(input: string): string {
 	if (parts.some((part) => part.startsWith('.'))) {
 		throw new Error(`Hidden and config folders are off limits: ${input}`);
 	}
-	return parts.join('/');
+	const path = parts.join('/');
+	// "/file:/x" or "\\file:..." only becomes a "file:" path once leading slashes are dropped.
+	if (isOutsideVault(path)) throw new Error(`Path must stay inside the vault: ${input}`);
+	return path;
+}
+
+/**
+ * A model-supplied note path as a vault path, or null when it is not one (a "file:" path, a path
+ * that climbs out of the vault, a hidden folder). Never touches the disk.
+ */
+export function vaultPathOrNull(input: unknown): string | null {
+	if (typeof input !== 'string') return null;
+	try {
+		return normalizeVaultPath(input);
+	} catch {
+		return null;
+	}
 }
 
 /** Adds ".md" when a note path has no extension. */
