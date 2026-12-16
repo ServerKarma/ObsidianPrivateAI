@@ -198,3 +198,13 @@ export function setIcon(el: HTMLElement, icon: string) {
 export function getAllTags() {
   return [];
 }
+
+export function normalizePath(path: string) {
+  return path.replace(/\\/g, '/').replace(/\/+/g, '/').replace(/^\/+|\/+$/g, '');
+}
+
+export const Keymap = {
+  isModEvent(evt?: MouseEvent | KeyboardEvent | null) {
+    return evt && (evt.ctrlKey || evt.metaKey) ? 'tab' : false;
+  }
+};

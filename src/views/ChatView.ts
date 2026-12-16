@@ -1,4 +1,5 @@
-import { ItemView, WorkspaceLeaf, MarkdownRenderer, Notice, TFile, setIcon } from 'obsidian';
+import { ItemView, WorkspaceLeaf, MarkdownRenderer, Notice, TFile, Keymap, setIcon } from 'obsidian';
+import { internalLinkFromEvent, linkTextOf, openNoteLink } from './noteLinks';
 import { PromptTemplatePicker } from './PromptTemplatePicker';
 import { LLMService, createLLMService, ServerStatus } from '../services/LLMService';
 import { setupInstructions, welcomeNoModelsMessage } from '../services/modelGuidance';
@@ -196,6 +197,12 @@ export class ChatView extends ItemView {
 		}, { passive: true });
 		this.registerDomEvent(this.messageContainer, 'keydown', (event: KeyboardEvent) => {
 			if (SCROLL_UP_KEYS.has(event.key)) this.followOutput = false;
+		});
+		// Note links in answers ([[wikilinks]] and [text](note.md)) open the note, as they do in a
+		// note. Obsidian only wires that up in its own views, so the chat handles the click itself.
+		this.registerDomEvent(this.messageContainer, 'click', (event: MouseEvent) => this.onNoteLinkClick(event));
+		this.registerDomEvent(this.messageContainer, 'auxclick', (event: MouseEvent) => {
+			if (event.button === 1) this.onNoteLinkClick(event);
 		});
 
 		// Saved chats, shown in place of the messages when History is open
@@ -688,6 +695,20 @@ export class ChatView extends ItemView {
 		}
 
 		return '';
+	}
+
+	private onNoteLinkClick(event: MouseEvent): void {
+		const link = internalLinkFromEvent(event);
+		if (!link) return;
+		event.preventDefault();
+		event.stopPropagation();
+		const linkText = linkTextOf(link);
+		if (!linkText) return;
+		void (async () => {
+			if (!await openNoteLink(this.app, linkText, Keymap.isModEvent(event))) {
+				new Notice(`Couldn't find the note "${linkText}".`);
+			}
+		})();
 	}
 
 	private async renderAssistantMessageContent(contentEl: HTMLElement, message: ChatMessage): Promise<void> {
