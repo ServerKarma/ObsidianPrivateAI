@@ -115,18 +115,25 @@ export function imageResultMessage(r: ImageRunCounts): string {
 	return `Private Local AI read and described ${images(r.processed)}${details ? ` (${details})` : ''}.`;
 }
 
-/**
- * Shown once per server and model when the context it is loaded with is too small for the
- * agent: its instructions and tools alone take a few thousand tokens.
- */
-export function smallContextMessage(modelId: string, contextLength: number, server?: ServerArg): string {
+/** Below this many tokens of context the agent has little room once its instructions and tools are in. */
+export const SMALL_CONTEXT_TOKENS = 16384;
+
+/** How to give the model a longer context on this server. */
+export function raiseContextHint(server?: ServerArg): string {
 	const p = profileOf(server);
-	const how = p.type === 'ollama'
+	return p.type === 'ollama'
 		? 'Raise Context length in the Ollama app settings (or set OLLAMA_CONTEXT_LENGTH) to 32k or more'
 		: p.type === 'llamacpp'
 			? 'Restart llama-server with -c 32768 or more'
 			: `Load it with a context length of 32k or more in ${p.name}`;
-	return `${modelId} is running with a ${contextLength.toLocaleString('en-US')}-token context, which leaves little room for your notes, so older messages are dropped quickly. ${how}.`;
+}
+
+/**
+ * When the context the model is loaded with is too small for the agent: its instructions and
+ * tools alone take a few thousand tokens.
+ */
+export function smallContextMessage(modelId: string, contextLength: number, server?: ServerArg): string {
+	return `${modelId} is running with a ${contextLength.toLocaleString('en-US')}-token context, which leaves little room for your notes, so long chats lose track quickly. ${raiseContextHint(server)}.`;
 }
 
 /** First-run instructions shown in the chat when the server can't be reached. */

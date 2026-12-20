@@ -5,6 +5,7 @@ import type { Api, AuthContext, ClientIdentity, Model } from '@earendil-works/pi
 // lazy loader's dynamic import() leaves Pi's Models class uninitialized in that bundle.
 import { stream as openAICompletionsStream, streamSimple as openAICompletionsStreamSimple } from '@earendil-works/pi-ai/api/openai-completions';
 import { buildSystemPrompt } from './systemPrompt';
+import { SummaryRequestMessage, cleanSummary, compactionSplit, historyChars, isCompacted, messageChars, summaryMessages, summaryRequest } from './compaction';
 
 export interface PiChatSettings {
 	/** OpenAI-compatible chat completions URL, e.g. http://localhost:1234/v1/chat/completions */
@@ -30,7 +31,13 @@ export interface ResolvedModel {
 export const FALLBACK_CONTEXT_WINDOW = 8192;
 
 /** Share of the context window history may fill; the rest is left for the model's reply. */
-const HISTORY_SHARE = 0.75;
+export const HISTORY_SHARE = 0.75;
+/** Rough characters per token, used where the server hasn't reported a token count. */
+export const CHARS_PER_TOKEN = 3;
+/** Room always left for the conversation, even when the instructions and tools fill most of a small context. */
+const MIN_HISTORY_CHARS = 4000;
+/** Share of the context window the summary request may fill. */
+const SUMMARY_REQUEST_SHARE = 0.5;
 
 /** maxToolRounds value for no limit: the agent works until it answers or the user stops it. */
 export const NO_TOOL_ROUND_LIMIT = 0;
@@ -52,7 +59,30 @@ export type ChatAgentEvent =
 	| { type: 'text'; delta: string }
 	| { type: 'thinking'; delta: string }
 	| { type: 'tool_start'; id: string; name: string; args: unknown }
-	| { type: 'tool_end'; id: string; name: string; isError: boolean; resultText: string };
+	| { type: 'tool_end'; id: string; name: string; isError: boolean; resultText: string }
+	/** Older messages are being summarized to make room (start), and how that went. */
+	| { type: 'compaction'; phase: 'start' | 'done' | 'failed' }
+	/** How full the model's context is, sent before each model call and after each reply. */
+	| { type: 'context'; status: ContextStatus };
+
+export interface ContextStatus {
+	modelId: string;
+	/** Context length the model runs with (FALLBACK_CONTEXT_WINDOW when the server doesn't say). */
+	contextWindow: number;
+	/** Whether the server reported contextWindow, rather than it being assumed. */
+	contextKnown: boolean;
+	/** Tokens the last request used: the server's count after a reply, an estimate before. */
+	usedTokens: number;
+	/**
+	 * How much of the room for the conversation it fills, from 0 to 1. Older messages are
+	 * summarized from COMPACT_AT_SHARE, and left out past 1.
+	 */
+	fullness: number;
+	/** Older messages were left out or tool results shortened to fit, for the request just sent. */
+	trimmed: boolean;
+	/** The chat starts with a summary of older messages. */
+	compacted: boolean;
+}
 
 export interface PiChatAgentDeps {
 	settings: () => PiChatSettings;
@@ -68,6 +98,11 @@ export interface PiChatAgentDeps {
 	streamFn?: StreamFn;
 	/** Override for tests; defaults to an OpenAI-compatible model built from settings. */
 	buildModel?: (settings: PiChatSettings, modelId: string, contextWindow: number) => Model<Api>;
+	/**
+	 * Sends a summary request to the local model and returns its reply. When given, a chat that
+	 * nears the context limit has its older messages summarized instead of dropped.
+	 */
+	summarize?: (messages: SummaryRequestMessage[], modelId: string, signal?: AbortSignal) => Promise<string>;
 	now?: () => Date;
 }
 
@@ -138,18 +173,6 @@ export function localStreamFn(model: Model<Api>, apiKey: string): StreamFn {
 		api: { stream: openAICompletionsStream, streamSimple: openAICompletionsStreamSimple },
 	}));
 	return (streamModel, context, options) => models.streamSimple(streamModel, context, options);
-}
-
-function messageChars(m: AgentMessage): number {
-	const content = (m as { content?: unknown }).content;
-	if (typeof content === 'string') return content.length;
-	if (!Array.isArray(content)) return 0;
-	let n = 0;
-	for (const c of content as Array<Record<string, unknown>>) {
-		for (const key of ['text', 'thinking']) if (typeof c[key] === 'string') n += (c[key]).length;
-		if (c.arguments) n += JSON.stringify(c.arguments).length;
-	}
-	return n;
 }
 
 /**
@@ -271,6 +294,44 @@ export class PiChatAgent {
 		this.history = withoutSystemMessages(messages);
 	}
 
+	/**
+	 * Summarizes the older part of the chat with the local model when the chat, with the question
+	 * about to be sent, nears the context budget. If the model can't give a summary, the chat is
+	 * left as it is and the oldest exchanges are dropped as before.
+	 */
+	private async compactIfNeeded(model: Model<Api>, pendingChars: number, budgetChars: number, contextWindow: number,
+		emit: (e: ChatAgentEvent) => void, signal?: AbortSignal): Promise<void> {
+		const summarize = this.deps.summarize;
+		if (!summarize) return;
+		const split = compactionSplit(this.history, pendingChars, budgetChars);
+		if (split < 0) return;
+		const history = this.history;
+		emit({ type: 'compaction', phase: 'start' });
+		try {
+			const request = summaryRequest(history.slice(0, split), Math.floor(contextWindow * SUMMARY_REQUEST_SHARE) * CHARS_PER_TOKEN);
+			const reply = await new Promise<string>((resolve, reject) => {
+				// Stop doesn't wait for the summary to finish.
+				const onAbort = () => reject(new Error('Aborted'));
+				if (signal?.aborted) return onAbort();
+				signal?.addEventListener('abort', onAbort, { once: true });
+				summarize(request, model.id, signal).then(resolve, reject).finally(() => signal?.removeEventListener('abort', onAbort));
+			});
+			const summary = cleanSummary(reply);
+			if (!summary) throw new Error('The model gave no summary.');
+			// A new chat started meanwhile: leave it alone.
+			if (this.history !== history) return;
+			this.history = [...summaryMessages(summary, model, this.deps.now?.().getTime()), ...history.slice(split)];
+			emit({ type: 'compaction', phase: 'done' });
+		} catch {
+			if (signal?.aborted) {
+				const err = new Error('Aborted');
+				err.name = 'AbortError';
+				throw err;
+			}
+			emit({ type: 'compaction', phase: 'failed' });
+		}
+	}
+
 	async send(userText: string, onEvent: (e: ChatAgentEvent) => void, signal?: AbortSignal, options: ChatTurnOptions = {}): Promise<string> {
 		const settings = this.deps.settings();
 		const resolved = await this.deps.resolveModel?.();
@@ -283,7 +344,31 @@ export class PiChatAgent {
 		const contextWindow = resolved?.contextWindow ?? FALLBACK_CONTEXT_WINDOW;
 		const model = (this.deps.buildModel ?? buildLocalModel)(settings, modelId, contextWindow);
 		// History gets most of the window, leaving room for the reply, at roughly 3 characters per token.
-		const budgetChars = Math.max(8000, Math.floor(contextWindow * HISTORY_SHARE) * 3);
+		const systemPrompt = buildSystemPrompt(settings.systemPrompt, tools.length > 0, this.deps.now?.());
+		// The instructions and tool list go with every request, so they come out of the room for history.
+		const fixedChars = systemPrompt.length + JSON.stringify(tools.map((t) => ({ n: t.name, d: t.description, p: t.parameters }))).length;
+		const budgetChars = Math.max(MIN_HISTORY_CHARS, Math.floor(contextWindow * HISTORY_SHARE) * CHARS_PER_TOKEN - fixedChars);
+		const content = options.context ? `${options.context}\n\nUser question: ${userText}` : userText;
+
+		// A failing UI callback must not abort the agent run.
+		const emit = (e: ChatAgentEvent) => {
+			try {
+				onEvent(e);
+			} catch {
+				// ignored
+			}
+		};
+		await this.compactIfNeeded(model, content.length, budgetChars, contextWindow, emit, signal);
+		const status = (usedTokens: number, trimmed: boolean, messages: readonly AgentMessage[]): ContextStatus => ({
+			modelId,
+			fullness: Math.min(1, historyChars(withoutSystemMessages(messages)) / budgetChars),
+			contextWindow,
+			contextKnown: resolved?.contextWindow !== undefined,
+			usedTokens,
+			trimmed,
+			compacted: isCompacted(withoutSystemMessages(messages)),
+		});
+		let trimmedThisTurn = false;
 
 		let toolRounds = 0;
 		let lastAssistant: unknown = null;
@@ -298,7 +383,7 @@ export class PiChatAgent {
 		const apiKey = settings.apiKey || 'not-needed';
 		const agent = new Agent({
 			initialState: {
-				systemPrompt: buildSystemPrompt(settings.systemPrompt, tools.length > 0, this.deps.now?.()),
+				systemPrompt,
 				model,
 				thinkingLevel: 'off',
 				tools,
@@ -307,7 +392,13 @@ export class PiChatAgent {
 			getApiKey: () => apiKey,
 			streamFn: this.deps.streamFn ?? localStreamFn(model, apiKey),
 			identity: LOCAL_CLIENT_IDENTITY,
-			transformContext: async (messages) => pruneToBudget(messages, budgetChars),
+			transformContext: async (messages) => {
+				const pruned = pruneToBudget(messages, budgetChars);
+				trimmedThisTurn = pruned !== messages;
+				const estimate = Math.round((fixedChars + historyChars(withoutSystemMessages(pruned))) / CHARS_PER_TOKEN);
+				emit({ type: 'context', status: status(estimate, trimmedThisTurn, pruned) });
+				return pruned;
+			},
 			toolExecution: 'parallel',
 			beforeToolCall: async ({ assistantMessage }) => {
 				if (assistantMessage !== lastAssistant) {
@@ -332,14 +423,7 @@ export class PiChatAgent {
 
 		let answer = '';
 		let textSinceTurnStart = false;
-		// A failing UI callback must not abort the agent run.
-		const emit = (e: ChatAgentEvent) => {
-			try {
-				onEvent(e);
-			} catch {
-				// ignored
-			}
-		};
+		let reportedUsage = false;
 		agent.subscribe((event) => {
 			switch (event.type) {
 				case 'turn_start':
@@ -360,6 +444,15 @@ export class PiChatAgent {
 					}
 					break;
 				}
+				case 'message_end': {
+					// The server's own count of the prompt it just read and the reply, when it sends one.
+					const m = event.message as { role?: string; usage?: { input?: number; output?: number } };
+					if (m.role === 'assistant' && m.usage?.input) {
+						reportedUsage = true;
+						emit({ type: 'context', status: status(m.usage.input + (m.usage.output ?? 0), trimmedThisTurn, agent.state.messages) });
+					}
+					break;
+				}
 				case 'tool_execution_start':
 					emit({ type: 'tool_start', id: event.toolCallId, name: event.toolName, args: event.args });
 					break;
@@ -377,7 +470,6 @@ export class PiChatAgent {
 		signal?.addEventListener('abort', onAbort);
 		this.running = agent;
 		try {
-			const content = options.context ? `${options.context}\n\nUser question: ${userText}` : userText;
 			await agent.prompt(content);
 		} finally {
 			signal?.removeEventListener('abort', onAbort);
@@ -399,6 +491,11 @@ export class PiChatAgent {
 			throw new ChatAgentError(agent.state.errorMessage);
 		}
 		this.history = withoutSystemMessages(agent.state.messages);
+		// With the answer in: what the next question starts from. The server's count already has it.
+		if (!reportedUsage) {
+			const estimate = Math.round((fixedChars + historyChars(this.history)) / CHARS_PER_TOKEN);
+			emit({ type: 'context', status: status(estimate, trimmedThisTurn, this.history) });
+		}
 		return answer;
 	}
 }
