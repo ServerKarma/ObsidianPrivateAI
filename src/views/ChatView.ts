@@ -5,7 +5,9 @@ import { LLMService, createLLMService, ServerStatus } from '../services/LLMServi
 import { setupInstructions, welcomeNoModelsMessage } from '../services/modelGuidance';
 import { remoteServerWarning } from '../services/serverLocation';
 import type { ServerType } from '../services/localServers';
-import { PiChatAgent, ChatAgentEvent } from '../agent/pi/PiChatAgent';
+import { PiChatAgent, ChatAgentEvent, ContextStatus } from '../agent/pi/PiChatAgent';
+import { isCompacted } from '../agent/pi/compaction';
+import { contextWarning } from './contextWarning';
 import { describeToolCall, summarizeToolResult } from '../agent/pi/toolActivity';
 import { LoggingUtility } from '../utils/LoggingUtility';
 import LocalLLMPlugin from '../main';
@@ -178,6 +180,10 @@ export class ChatView extends ItemView {
 		// Shown while the server is not on this computer or the local network
 		this.serverNotice = container.createDiv({ cls: 'local-llm-remote-server-notice local-llm-hidden', attr: { role: 'status' } });
 		this.refreshServerNotice();
+
+		// Shown when the model's context is small or this chat nears it (answers may go off track)
+		this.contextNotice = container.createDiv({ cls: 'local-llm-context-notice local-llm-hidden', attr: { role: 'status' } });
+		this.refreshContextNotice();
 
 		// Create main chat container with flexbox layout
 		const chatContainer = container.createDiv({ cls: 'local-llm-chat-container' });
@@ -393,6 +399,21 @@ export class ChatView extends ItemView {
 					case 'text':
 						closeThinking();
 						push(event.delta);
+						break;
+					case 'compaction':
+						openThinking();
+						push(event.phase === 'start'
+							? '\n🗜️ Summarizing older messages to make room in the model\'s context\n'
+							: event.phase === 'done'
+								? '↳ Older messages summarized\n'
+								: '⚠️ Could not summarize older messages; the oldest will be left out if the chat gets too long\n');
+						this.compactionFailed = event.phase === 'failed';
+						if (event.phase === 'done') this.contextStatus = this.contextStatus ? { ...this.contextStatus, compacted: true } : null;
+						this.refreshContextNotice();
+						break;
+					case 'context':
+						this.contextStatus = event.status;
+						this.refreshContextNotice();
 						break;
 				}
 			} catch (renderError) {
@@ -1243,6 +1264,9 @@ export class ChatView extends ItemView {
 	}
 
 	private clearChatDisplay(): void {
+		this.contextStatus = null;
+		this.compactionFailed = false;
+		this.refreshContextNotice();
 		this.messages = [];
 		this.updatePlaceholder();
 		this.messageContainer.empty();
@@ -1459,6 +1483,7 @@ export class ChatView extends ItemView {
 		this.welcomeCheck++;
 		this.clearChatDisplay();
 		this.chatAgent.restore(chat.agentMessages as AgentMessage[]);
+		this.refreshContextNotice();
 		this.chatId = chat.id;
 		this.chatCreatedAt = chat.createdAt;
 		this.generatedTitle = chat.titleGenerated ? chat.title : null;
@@ -1499,6 +1524,36 @@ export class ChatView extends ItemView {
 	welcomeReady: Promise<void> = Promise.resolve();
 	private welcomeCheck = 0;
 	private serverNotice: HTMLElement | null = null;
+
+	private contextNotice: HTMLElement | null = null;
+	/** How full the model's context was at the last request of this chat. */
+	private contextStatus: ContextStatus | null = null;
+	private compactionFailed = false;
+
+	/** Shows, updates or hides the notice about the model's context for this chat. */
+	private refreshContextNotice(): void {
+		const el = this.contextNotice;
+		if (!el) return;
+		// A reopened chat that was summarized says so before its next question.
+		const status = this.contextStatus ?? (isCompacted(this.chatAgent.messages ?? [])
+			? { modelId: '', contextWindow: 0, contextKnown: false, usedTokens: 0, fullness: 0, trimmed: false, compacted: true }
+			: null);
+		const warning = contextWarning(status, this.plugin.settings.serverType, this.compactionFailed);
+		el.empty();
+		el.removeClass('is-error', 'is-warning', 'is-info');
+		el.toggleClass('local-llm-hidden', warning === null);
+		if (!warning) return;
+		el.addClass(`is-${warning.level}`);
+		const icon = el.createSpan({ cls: 'local-llm-context-notice-icon' });
+		setIcon(icon, warning.level === 'info' ? 'info' : 'alert-triangle');
+		el.createSpan({ cls: 'local-llm-context-notice-text', text: warning.text });
+		if (warning.offerNewChat) {
+			const button = el.createEl('button', { cls: 'local-llm-context-new-chat', attr: { type: 'button', 'aria-label': 'Start a new chat' } });
+			setIcon(button.createSpan(), 'square-pen');
+			button.createSpan({ text: 'New chat' });
+			button.addEventListener('click', () => void this.startNewChat());
+		}
+	}
 
 	/** Shows or hides the warning that the server is not on this computer or the local network. */
 	refreshServerNotice(): void {

@@ -3,7 +3,7 @@ import { ChatView } from './views/ChatView';
 import { LoggingUtility } from './utils/LoggingUtility';
 import { AgentRuntime } from './agent/obsidian/AgentRuntime';
 import { ChatAgentError, NO_TOOL_ROUND_LIMIT, PiChatAgent } from './agent/pi/PiChatAgent';
-import { imageResultMessage, imagesUnavailableMessage, noModelsMessage, noToolSupportMessage, noVisionMessage, serverOfflineMessage, smallContextMessage } from './services/modelGuidance';
+import { imageResultMessage, imagesUnavailableMessage, noModelsMessage, noToolSupportMessage, noVisionMessage, serverOfflineMessage } from './services/modelGuidance';
 import { guessServerType, isPresetEndpoint, isServerType, SERVER_CHOICES, ServerType, serverProfile } from './services/localServers';
 import { remoteServerWarning } from './services/serverLocation';
 import { ImageTextExtractor } from './services/ImageTextExtractor';
@@ -89,9 +89,6 @@ export const DEFAULT_SETTINGS: LocalLLMSettings = {
 	successfulChats: 0,
 	successfulChatsAtLastReviewPrompt: 0
 };
-
-/** Below this many tokens of context, the agent has little room left for notes. */
-const SMALL_CONTEXT_TOKENS = 16384;
 
 export default class LocalLLMPlugin extends Plugin {
 	settings: LocalLLMSettings;
@@ -364,26 +361,21 @@ export default class LocalLLMPlugin extends Plugin {
 				if (status.state === 'no-models') throw new ChatAgentError(noModelsMessage(this.settings.serverType));
 				if (status.state !== 'ready') return undefined;
 				if (status.model.toolUse === false) throw new ChatAgentError(noToolSupportMessage(status.model.id, this.settings.serverType));
-				// The context length the server loaded the model with, when it reports one.
-				this.warnIfSmallContext(status.model);
+				// The context length the server loaded the model with, when it reports one. The chat
+				// warns when it is small, or when a chat nears it.
 				return { id: status.model.id, contextWindow: status.model.contextLength };
+			},
+			// Older messages of a long chat are summarized by the same local model, on the same server.
+			summarize: async (messages, modelId) => {
+				const { createLLMService } = await import('./services/LLMService');
+				return createLLMService({
+					apiEndpoint: this.settings.apiEndpoint,
+					serverType: this.settings.serverType,
+					apiKey: this.settings.apiKey,
+					model: modelId
+				}).complete(messages);
 			}
 		});
-	}
-
-	private smallContextWarned = new Set<string>();
-
-	/**
-	 * Says once per model and size when the server runs the model with too little context
-	 * for the agent (Ollama's default on smaller machines is 4k). Only for a loaded model,
-	 * whose context is known rather than assumed.
-	 */
-	private warnIfSmallContext(model: { id: string; loaded: boolean; contextLength?: number }): void {
-		if (!model.loaded || !model.contextLength || model.contextLength >= SMALL_CONTEXT_TOKENS) return;
-		const key = `${model.id}|${model.contextLength}`;
-		if (this.smallContextWarned.has(key)) return;
-		this.smallContextWarned.add(key);
-		new Notice(smallContextMessage(model.id, model.contextLength, this.settings.serverType), 15000);
 	}
 
 	/** Reads text out of images with the vision model so search can find it. */

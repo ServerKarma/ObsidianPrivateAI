@@ -124,6 +124,37 @@ describe('Obsidian chat smoke test', () => {
     expect(view.containerEl.querySelector('textarea.local-llm-input')?.getAttribute('placeholder')).toBe("Where should we start?");
   });
 
+  it('warns when the chat nears the model context limit and clears on a new chat', async () => {
+    llmMock.testConnection.mockResolvedValue({ success: true });
+    const status = { modelId: 'm', contextWindow: 8192, contextKnown: true, usedTokens: 6000, fullness: 0.7, trimmed: false, compacted: false };
+    agentMock.send.mockImplementation(async (_message: string, onEvent: (event: any) => void) => {
+      onEvent({ type: 'compaction', phase: 'start' });
+      onEvent({ type: 'compaction', phase: 'done' });
+      onEvent({ type: 'context', status });
+      onEvent({ type: 'text', delta: 'ok' });
+    });
+    const view = new ChatView(new WorkspaceLeaf(createAppStub()) as any, createPluginStub() as any);
+    await view.onOpen();
+    const notice = () => view.containerEl.querySelector('.local-llm-context-notice') as HTMLElement;
+    expect(notice().classList.contains('local-llm-hidden')).toBe(true);
+
+    const input = view.containerEl.querySelector('textarea') as HTMLTextAreaElement;
+    input.value = 'long question';
+    (view.containerEl.querySelector('.local-llm-send-button') as HTMLButtonElement).click();
+    await flushRenderTicks(4);
+
+    expect(notice().classList.contains('local-llm-hidden')).toBe(false);
+    expect(notice().classList.contains('is-warning')).toBe(true);
+    expect(notice().textContent).toContain('about 6,000 of the model\'s 8,192 tokens');
+    await paint();
+    expect(view.containerEl.textContent).toContain('Summarizing older messages');
+
+    (notice().querySelector('.local-llm-context-new-chat') as HTMLButtonElement).click();
+    await flushRenderTicks(2);
+    expect(agentMock.reset).toHaveBeenCalled();
+    expect(notice().classList.contains('local-llm-hidden')).toBe(true);
+  });
+
   it('sends a prompt and streams assistant response', async () => {
     llmMock.testConnection.mockResolvedValue({ success: true });
     agentMock.send.mockImplementation(async (_message: string, onEvent: (event: any) => void) => {

@@ -1406,3 +1406,70 @@
 .local-llm-remote-server-warning.local-llm-hidden {
 	display: none;
 }
+
+/* Notice that the model's context is small or this chat is close to filling it */
+.local-llm-context-notice {
+	flex-shrink: 0;
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	margin: 8px 12px 4px;
+	padding: 8px 12px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+	background-color: var(--background-secondary);
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+	line-height: 1.4;
+}
+
+.local-llm-context-notice.is-warning {
+	border-color: rgba(var(--color-orange-rgb), 0.6);
+	background-color: rgba(var(--color-orange-rgb), 0.1);
+	color: var(--text-normal);
+}
+
+.local-llm-context-notice.is-error {
+	border-color: var(--background-modifier-error);
+	background-color: rgba(var(--background-modifier-error-rgb), 0.1);
+	color: var(--text-error);
+}
+
+.local-llm-context-notice-icon {
+	display: flex;
+	flex-shrink: 0;
+	margin-top: 1px;
+}
+
+.local-llm-context-notice.is-warning .local-llm-context-notice-icon {
+	color: var(--color-orange);
+}
+
+.local-llm-context-notice-icon svg {
+	width: var(--icon-s);
+	height: var(--icon-s);
+}
+
+.local-llm-context-notice-text {
+	flex: 1;
+	min-width: 0;
+}
+
+.local-llm-context-new-chat {
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	font-size: var(--font-ui-smaller);
+	padding: 2px 8px;
+	height: auto;
+}
+
+.local-llm-context-new-chat svg {
+	width: var(--icon-xs);
+	height: var(--icon-xs);
+}
+
+.local-llm-context-notice.local-llm-hidden {
+	display: none;
+}
