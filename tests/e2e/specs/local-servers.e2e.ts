@@ -2,7 +2,7 @@ import * as net from "node:net";
 import { browser, expect } from "@wdio/globals";
 import { FakeOllama, startFakeOllama } from "../support/fakeOllama";
 import { toolResults } from "../support/fakeLmStudio";
-import { askAndWait, errorDialogText, newChatWelcome, waitForNotice } from "../support/chat";
+import { askAndWait, errorDialogText, newChatWelcome } from "../support/chat";
 
 const CHAT = '[data-type="local-llm-chat-view"]';
 
@@ -143,11 +143,18 @@ describe("Private Local AI with Ollama and other local servers", function () {
         await askAndWait("When did I replace the water heater?");
         expect(usersInLastRequest().some((t) => t.includes("boiler hums"))).toBe(true);
 
-        // 4k loaded: the same history no longer fits, so the long message is dropped, and the user is told why.
+        // 4k loaded: the same history no longer fits. The long message is summarized away, the turn still
+        // has to leave parts out (the tools alone nearly fill 4k), and the chat says so and how to fix it.
         ollama!.load("gemma4:e2b", 4096);
         ollama!.requests.length = 0;
         await askAndWait("And what did it cost?");
         expect(usersInLastRequest().some((t) => t.includes("boiler hums"))).toBe(false);
-        expect(await waitForNotice(/4,096-token context/)).toContain("Context length in the Ollama app");
+        expect(ollama!.requests.some((r) => !r.stream && JSON.stringify(r.messages).includes("You condense a chat"))).toBe(true);
+        const notice = await browser.execute((chat) => {
+            const el = document.querySelector(`${chat} .local-llm-context-notice`);
+            return el && !el.classList.contains("local-llm-hidden") ? el.textContent ?? "" : "";
+        }, CHAT);
+        expect(notice).toContain("4,096-token context");
+        expect(notice).toContain("Context length in the Ollama app");
     });
 });
