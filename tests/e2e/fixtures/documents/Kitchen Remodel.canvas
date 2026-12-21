@@ -1,0 +1,73 @@
+{
+	"nodes": [
+		{
+			"id": "title",
+			"type": "text",
+			"text": "# Kitchen remodel",
+			"x": -420,
+			"y": -300,
+			"width": 360,
+			"height": 80,
+			"color": "5"
+		},
+		{
+			"id": "budget",
+			"type": "text",
+			"text": "**Budget:** $18,000 total\nCabinets $7,500, counters $4,200",
+			"x": -420,
+			"y": -160,
+			"width": 360,
+			"height": 110
+		},
+		{
+			"id": "cab",
+			"type": "text",
+			"text": "Order the cabinets by **March 3** so they arrive before demolition",
+			"x": 40,
+			"y": -160,
+			"width": 360,
+			"height": 110,
+			"color": "4"
+		},
+		{
+			"id": "crew",
+			"type": "text",
+			"text": "Contractor: Rivera Builders\nDemolition starts April 14",
+			"x": 40,
+			"y": 20,
+			"width": 360,
+			"height": 100
+		},
+		{
+			"id": "paint",
+			"type": "file",
+			"file": "Home/Paint Colors.md",
+			"x": -420,
+			"y": 20,
+			"width": 360,
+			"height": 160
+		},
+		{
+			"id": "grp",
+			"type": "group",
+			"label": "Schedule",
+			"x": 20,
+			"y": -200,
+			"width": 400,
+			"height": 340
+		}
+	],
+	"edges": [
+		{
+			"id": "e1",
+			"fromNode": "cab",
+			"toNode": "crew",
+			"label": "before"
+		},
+		{
+			"id": "e2",
+			"fromNode": "budget",
+			"toNode": "cab"
+		}
+	]
+}
