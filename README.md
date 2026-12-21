@@ -32,7 +32,7 @@ Ask in plain language. The AI looks through your notes itself, answers, and show
 
 Privacy is the point of this plugin, so here is exactly what it does and doesn't do.
 
-- **One connection, and you choose it.** The plugin only connects to the address in its **API endpoint** setting. By default that is LM Studio on the same computer (`http://localhost:1234`); picking Ollama, llama.cpp or Jan under **Local server** switches it to that app's address on the same computer. It doesn't call any other service.
+- **One connection, and you choose it.** The plugin only connects to the address in its **API endpoint** setting. By default that is LM Studio on the same computer (`http://localhost:1234`); picking Ollama, llama.cpp or Jan under **Local server** switches it to that app's address on the same computer. The setup wizard only checks those usual `localhost` addresses. It doesn't call any other service.
 - **No cloud AI.** There is no built-in OpenAI, Anthropic, Google or other hosted model, and no API key to one.
 - **Nothing is collected.** No analytics, usage statistics, crash reports or tracking of any kind.
 - **No way in from outside.** The tools the AI uses to search and read your vault live inside the plugin and are used only by the chat. They open no network port, so no other app can reach your notes through them.
@@ -52,7 +52,7 @@ You need Obsidian on a Mac or Windows computer, and a local AI server to run the
 
 1. In Obsidian, go to **Settings > Community plugins > Browse**, search for `Private Local AI`, then click **Install** and **Enable**.
 2. Install your local AI server, download a model, and start it.
-3. In the Private Local AI settings, pick your **Local server**. The API endpoint is filled in for you.
+3. The setup wizard opens the first time. It finds LM Studio, Ollama, llama.cpp or Jan running on this computer, suggests a model that suits its memory, and asks it a test question. You can run it again from the plugin's options or the command palette (**Set up local server and model**), or pick your **Local server** in the options yourself.
 4. Open the Private Local AI chat and ask something.
 
 | Server | Default endpoint | Notes |

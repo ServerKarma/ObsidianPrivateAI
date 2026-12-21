@@ -30,4 +30,20 @@ export const config: WebdriverIO.Config = {
         timeout: 120000,
     },
     logLevel: "warn",
+
+    // Every run starts as a fresh install, which opens the setup wizard. Specs that
+    // aren't about the wizard start with it closed (SETUP_WIZARD=1 leaves it open).
+    before: async () => {
+        if (process.env.SETUP_WIZARD) return;
+        const { browser } = await import("@wdio/globals");
+        await browser.executeObsidian(async ({ app }) => {
+            const plugin = (app as any).plugins?.plugins?.["private-ai"];
+            if (!plugin) return;
+            plugin.closeSetupWizard?.();
+            if (plugin.settings && !plugin.settings.setupWizardShown) {
+                plugin.settings.setupWizardShown = true;
+                await plugin.saveSettings();
+            }
+        });
+    },
 };

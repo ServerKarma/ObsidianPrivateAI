@@ -1473,3 +1473,149 @@
 .local-llm-context-notice.local-llm-hidden {
 	display: none;
 }
+
+/* First-run setup wizard */
+.local-llm-setup-modal {
+	max-width: 560px;
+}
+
+.local-llm-setup-steps {
+	display: flex;
+	gap: 16px;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+	border-bottom: 1px solid var(--background-modifier-border);
+	padding-bottom: 8px;
+	margin-bottom: 12px;
+}
+
+.local-llm-setup-step.is-done {
+	color: var(--text-muted);
+}
+
+.local-llm-setup-step.is-current {
+	color: var(--text-accent);
+	font-weight: var(--font-semibold);
+}
+
+.local-llm-setup-heading {
+	margin: 0 0 8px;
+	font-size: var(--font-ui-medium);
+	font-weight: var(--font-semibold);
+}
+
+.local-llm-setup-body p {
+	margin: 8px 0;
+}
+
+.local-llm-setup-note {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.local-llm-setup-warning {
+	color: var(--text-warning);
+	font-size: var(--font-ui-small);
+}
+
+.local-llm-setup-servers {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 12px 0;
+}
+
+.local-llm-setup-server {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 8px 12px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+}
+
+.local-llm-setup-server.is-selectable {
+	cursor: pointer;
+}
+
+.local-llm-setup-server.is-selectable:hover {
+	background-color: var(--background-modifier-hover);
+}
+
+.local-llm-setup-server.is-selected {
+	border-color: var(--interactive-accent);
+	background-color: var(--background-modifier-active-hover);
+}
+
+.local-llm-setup-server-name {
+	font-weight: var(--font-semibold);
+}
+
+.local-llm-setup-server-state {
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+}
+
+.local-llm-setup-server.is-running .local-llm-setup-server-state {
+	color: var(--text-success);
+}
+
+.local-llm-setup-server.is-not-found {
+	opacity: 0.6;
+}
+
+.local-llm-setup-install {
+	margin: 4px 0;
+	padding-left: 20px;
+	font-size: var(--font-ui-small);
+}
+
+.local-llm-setup-install li {
+	margin: 4px 0;
+}
+
+.local-llm-setup-model {
+	position: relative;
+	overflow: hidden;
+}
+
+.local-llm-setup-model select {
+	width: 100%;
+	max-width: 100%;
+}
+
+.local-llm-setup-question {
+	font-style: italic;
+	color: var(--text-muted);
+}
+
+.local-llm-setup-answer {
+	margin: 8px 0;
+	padding: 8px 12px;
+	border-left: 3px solid var(--interactive-accent);
+	background-color: var(--background-secondary);
+	border-radius: var(--radius-s);
+}
+
+.local-llm-setup-spinner {
+	width: 20px;
+	height: 20px;
+	margin: 12px auto;
+	border: 2px solid var(--background-modifier-border);
+	border-top-color: var(--interactive-accent);
+	border-radius: 50%;
+	animation: local-llm-setup-spin 0.8s linear infinite;
+}
+
+@keyframes local-llm-setup-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.local-llm-setup-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 16px;
+}
