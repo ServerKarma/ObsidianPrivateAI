@@ -47,6 +47,16 @@ describe("Private Local AI agent in real Obsidian", function () {
                 if (results.length === 0) return { toolCalls: [{ name: "delete_note", args: { path: "Projects/Garden.md" } }] };
                 return { text: results[0].includes("declined") ? "OK, I did not delete it." : "Deleted." };
             }
+            if (/tidy the chores note/i.test(question)) {
+                if (results.length === 0) {
+                    return { toolCalls: [{ name: "edit_note", args: {
+                        path: "Projects/Chores.md",
+                        old_text: "# Chores\n- dishes\n- laundry\n- vacuum\n- trash",
+                        new_text: "# Weekly chores\n- dishes\n- laundry\n- vacuum\n- recycling",
+                    } }] };
+                }
+                return { text: results[0].includes("accepted only 1 of 2") ? "Applied the change you accepted." : results[0] };
+            }
             if (/pantry note/i.test(question)) {
                 if (results.length === 0) return { toolCalls: [{ name: "create_note", args: { path: "Projects/Pantry", content: "- rice" } }] };
                 return { text: results[0].includes("Created") ? "Created the pantry note." : "I left your notes alone." };
@@ -292,6 +302,40 @@ describe("Private Local AI agent in real Obsidian", function () {
         expect(state.settingKeys).toEqual([]);
         expect(state.runtimeKeys).toEqual([]);
         await expect(fetch("http://127.0.0.1:22360/mcp", { method: "POST" })).rejects.toThrow();
+    });
+
+    it("shows an edit as a diff and applies only the changes the user accepts", async function () {
+        await browser.executeObsidian(async ({ app }) => {
+            const old = app.vault.getFileByPath("Projects/Chores.md");
+            if (old) await app.vault.delete(old);
+            await app.vault.create("Projects/Chores.md", "# Chores\n- dishes\n- laundry\n- vacuum\n- trash\n\nDone by Sunday.");
+        });
+        await ask("Please tidy the chores note");
+        const dialog = browser.$('[data-testid="confirm-change"]');
+        await dialog.waitForExist({ timeout: 20000 });
+        const diff = await browser.$('[data-testid="confirm-change-diff"]').getText();
+        // Both changes, the unchanged lines between them, and the context below.
+        for (const expected of ["Chores", "Weekly chores", "laundry", "trash", "recycling", "Done by Sunday."]) expect(diff).toContain(expected);
+        expect(await dialog.getText()).toContain("2 of 2 changes accepted");
+
+        await browser.$('[data-testid="confirm-change-reject-2"]').click();
+        expect(await browser.$('[data-testid="confirm-change-hunk-2"]').getAttribute("class")).toContain("is-rejected");
+        const allow = browser.$('[data-testid="confirm-change-allow"]');
+        expect(await allow.getText()).toBe("Allow 1 of 2");
+        // Rejecting everything leaves nothing to allow.
+        await browser.$('[data-testid="confirm-change-reject-all"]').click();
+        expect(await allow.isEnabled()).toBe(false);
+        await browser.$('[data-testid="confirm-change-accept-1"]').click();
+        await allow.click();
+        await dialog.waitForExist({ timeout: 5000, reverse: true });
+
+        await browser.waitUntil(async () => (await lastAssistantText()).includes("Applied the change you accepted"), { timeout: 20000 })
+            .catch(async (e) => { throw new Error(`${e.message}. Last reply: "${await lastAssistantText()}"`); });
+        const content = await browser.executeObsidian(async ({ app }) => {
+            const f = app.vault.getFileByPath("Projects/Chores.md");
+            return f ? app.vault.read(f) : null;
+        });
+        expect(content).toBe("# Weekly chores\n- dishes\n- laundry\n- vacuum\n- trash\n\nDone by Sunday.");
     });
 
     it("keeps the exclusion text boxes inside their rows in settings", async function () {
