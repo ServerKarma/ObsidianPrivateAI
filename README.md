@@ -28,6 +28,26 @@ Ask in plain language. The AI looks through your notes itself, answers, and show
 - **Pull your thinking together.** "What did I write about machine learning?" "What did we decide in my meeting notes?"
 - **Have it do the filing.** "Make a note in Projects called Garden with a checklist for spring planting." "Move my 2023 trip notes into Archive/Travel." It asks before it changes anything.
 
+## Private Local AI vs. cloud AI for Obsidian
+
+Looking for a private Obsidian AI, or an offline ChatGPT for your notes? Here is how Private Local AI compares with the two usual alternatives: an Obsidian AI plugin that uses a cloud model (OpenAI, Anthropic, Google and others), and copying notes into a chatbot website.
+
+| | Private Local AI | Obsidian plugin with a cloud model | Pasting notes into a chatbot website |
+| --- | --- | --- | --- |
+| **Where your notes go** | Nowhere. The model runs on your computer. | To the AI provider, with each question. | To the AI provider, and into that chat's history. |
+| **Account or API key** | None. | An API key or a paid plan. | An account. |
+| **Cost** | Free. You use your own hardware. | Pay per use, or a monthly plan. | Free tier with limits, or a monthly plan. |
+| **Works offline** | Yes, once a model is downloaded. | No. | No. |
+| **Telemetry** | None. | Depends on the plugin and the provider. | The provider's own logging and analytics. |
+| **Searches your vault itself** | Yes, and it shows which notes it read. | Many chat plugins do. | No. You pick and paste the notes. |
+| **Changes to your notes** | Only after you click Allow on each one. | Depends on the plugin. | None. You copy answers back by hand. |
+| **Answer quality** | Good with a small local model; better with more memory or a GPU. | The largest models available. | The largest models available. |
+| **Speed** | Depends on your computer. | Fast. | Fast. |
+
+The trade is honest: cloud models are bigger, faster and know more, so they can give better answers to hard questions. Private Local AI is for the notes you would rather not send to anyone, such as a journal, health notes or finances, where keeping them on your own computer matters more than the largest model.
+
+Several popular Obsidian AI plugins, such as [Copilot](https://github.com/logancyang/obsidian-copilot) and [Smart Connections](https://github.com/brianpetro/obsidian-smart-connections), can also work with local models when you set them up that way, and Smart Connections builds its embeddings locally by default. Private Local AI is built only for local models, so there is no cloud setting to switch on by mistake, and it needs no embeddings index at all.
+
 ## Privacy, in detail
 
 Privacy is the point of this plugin, so here is exactly what it does and doesn't do.
@@ -38,7 +58,7 @@ Privacy is the point of this plugin, so here is exactly what it does and doesn't
 - **No way in from outside.** The tools the AI uses to search and read your vault live inside the plugin and are used only by the chat. They open no network port, so no other app can reach your notes through them.
 - **Keep the AI out of what you choose.** List folders and file patterns under **Files the AI can't see** and the AI can't search or read them.
 - **Read-only until you say otherwise.** The AI can only search and read. Creating, editing, moving and deleting notes is off until you turn it on, and even then every single change shows you what will happen and waits for you to click Allow. Deleted notes go to the trash.
-- **Chats stay local too.** Saved chats are kept in the plugin's folder on your device, not in your notes. You can delete them or turn saving off.
+- **Chats stay local too.** Saved chats are kept in your vault's config folder (`.obsidian/private-ai/chats`) on your device, not in your notes. You can delete them or turn saving off.
 - **No index of your notes anywhere else.** Search runs over the files on disk. There is no embeddings database and nothing is uploaded to build one.
 
 Two things are in your hands:
@@ -88,6 +108,7 @@ Changes to your vault always wait for you. The dialog shows exactly what will be
 
 - **Open note context**: The AI knows which notes you have open, so you can ask about "this note".
 - **Find by tag**: Ask about your `#meeting` notes and the AI limits its search to notes with that tag.
+- **PDFs and canvases**: The agent searches and reads the text of PDFs and Canvas files too. PDF text is read on your device by the PDF reader built into Obsidian, once per file, and cached in the plugin folder. Scanned PDFs without a text layer have no text to find.
 - **Images**: Optionally, a local vision model reads the text in your images and describes what they show in detail, once, so searches can find them by either. The results are cached in the plugin folder.
 - **Chat history**: Reopen earlier chats from the History button and pick up where you left off.
 - **Prompt templates**: Save prompts you use often as notes in a `Prompts` folder, then type `/` in the chat box to pick one. Manage them from a window in settings, or edit them like any other note.

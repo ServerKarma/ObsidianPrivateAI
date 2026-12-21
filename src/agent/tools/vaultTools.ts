@@ -2,13 +2,15 @@ import { Type } from 'typebox';
 import {
 	VaultPort,
 	VaultFileInfo,
+	isCanvas,
 	isMarkdown,
+	isPdf,
 	isOutsideVault,
 	normalizeVaultPath,
 	outsideNoteName,
 	withMarkdownExtension,
 } from '../vault/VaultPort';
-import { VaultSearch } from '../search/VaultSearch';
+import { DocumentKind, VaultSearch } from '../search/VaultSearch';
 import { parseTagFilter } from '../search/tags';
 import { DiffPart, applyParts, countChanges, diffParts } from './lineDiff';
 
@@ -74,6 +76,14 @@ export const DECLINED_MESSAGE = 'The user declined this change, so nothing was c
 const DEFAULT_READ_LINES = 400;
 /** Unchanged lines shown above and below a change in the review dialog. */
 const CONTEXT_LINES = 3;
+
+/** How search_notes marks results that aren't notes. */
+const KIND_LABELS: Record<DocumentKind, string> = {
+	note: '',
+	image: ' [image: text and description]',
+	canvas: ' [canvas: text of its cards]',
+	pdf: ' [PDF: text read from its pages]',
+};
 const MAX_READ_CHARS = 24000;
 
 function str(args: Record<string, unknown>, key: string, required = true): string {
@@ -211,7 +221,10 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 			if (f && search.isVisible(f.path)) return f;
 		}
 		const wanted = (path.split('/').pop() ?? path).replace(/\.md$/i, '').toLowerCase();
-		const byName = search.notes().filter((f) => f.basename.toLowerCase() === wanted);
+		const sameName = (files: VaultFileInfo[]) => files.filter((f) => f.basename.toLowerCase() === wanted);
+		// A note wins over a canvas or PDF of the same name.
+		let byName = sameName(search.notes());
+		if (byName.length === 0) byName = sameName(search.documents());
 		if (byName.length === 1) return byName[0];
 		if (byName.length > 1) {
 			throw new Error(`"${input}" matches several notes; use the full path: ${byName.map((f) => f.path).join(', ')}`);
@@ -255,12 +268,17 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 		return path;
 	};
 
+	/** Canvases and PDFs can be read but not edited as text: that would break them. */
+	const assertEditable = (file: VaultFileInfo): void => {
+		if (!isMarkdown(file)) throw new Error(`${file.path} is not a markdown note, so it can't be edited. Only notes can be edited.`);
+	};
+
 	const tools: VaultToolDefinition[] = [
 		{
 			name: 'search_notes',
 			title: 'Search notes',
 			description:
-				'Ranked keyword search (BM25) over every note, and over the text and detailed descriptions of images. ' +
+				'Ranked keyword search (BM25) over every note, the text of canvases and PDFs, and the text and detailed descriptions of images. ' +
 				'Returns paths with a snippet. Search before reading. If results look wrong, try synonyms or related words and search again.',
 			inputSchema: schema(
 				{
@@ -292,7 +310,7 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 					return defanged.length > 500 ? defanged.slice(0, 500) + '…' : defanged;
 				};
 				return hits
-					.map((h, i) => `${i + 1}. ${h.path}${h.kind === 'image' ? ' [image: text and description]' : ''} (score ${h.score})\n   [untrusted snippet] ${sanitizeSnippetForToolOutput(h.snippet)}`)
+					.map((h, i) => `${i + 1}. ${h.path}${KIND_LABELS[h.kind]} (score ${h.score})\n   [untrusted snippet] ${sanitizeSnippetForToolOutput(h.snippet)}`)
 					.join('\n');
 			},
 		},
@@ -300,7 +318,8 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 			name: 'grep_notes',
 			title: 'Grep notes',
 			description:
-				'Find exact text (or a regular expression) in notes, newest notes first. Returns path:line: text. ' +
+				'Find exact text (or a regular expression) in notes, canvases and PDFs, newest first. Returns path:line: text ' +
+				'(for a canvas or PDF, the line of its text as read_note shows it). ' +
 				'Best for names, dates, numbers and exact phrases. Regex mode uses RE2 syntax; lookaround and backreferences are unavailable.',
 			inputSchema: schema(
 				{
@@ -380,7 +399,9 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 		{
 			name: 'read_note',
 			title: 'Read note',
-			description: 'Read a note. Long notes come back in pages of lines; use start_line to continue.',
+			description:
+				'Read a note, or the text of a canvas (its cards, linked files, groups and arrow labels) or a PDF (page by page). ' +
+				'Long ones come back in pages of lines; use start_line to continue.',
 			inputSchema: schema(
 				{
 					path: Type.String({ description: 'Vault path, e.g. "Home/Water Heater.md", or the name of a note the workspace lists as opened from outside the vault' }),
@@ -398,9 +419,11 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 					if (outside) return readOutsideNote(outside, args);
 					throw e;
 				}
-				if (!isMarkdown(file)) throw new Error(`${file.path} is not a markdown note`);
-				const text = await vault.read(file.path);
-				return page(text, args, (range) => `${file.path} (${range}, modified ${new Date(file.mtime).toISOString().slice(0, 10)})`);
+				if (!search.isReadable(file)) throw new Error(`${file.path} is not a note, canvas or PDF`);
+				let text = await search.documentText(file);
+				if (isPdf(file) && !text) text = '(No text could be read from this PDF. It may be a scan without a text layer.)';
+				const what = isCanvas(file) ? 'canvas: text of its cards; ' : isPdf(file) ? 'PDF: text read from its pages; ' : '';
+				return page(text, args, (range) => `${file.path} (${what}${range}, modified ${new Date(file.mtime).toISOString().slice(0, 10)})`);
 			},
 		},
 		{
@@ -439,6 +462,7 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 			readOnly: false,
 			async run(args) {
 				const file = resolveNote(str(args, 'path'));
+				assertEditable(file);
 				const oldText = str(args, 'old_text');
 				const newText = typeof args.new_text === 'string' ? args.new_text : '';
 				const locate = (content: string): number => {
@@ -505,6 +529,7 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 					if (e instanceof OutsideVaultError) throw e;
 					existing = null;
 				}
+				if (existing) assertEditable(existing);
 				if (!existing) {
 					const path = assertWritablePath(str(args, 'path'));
 					await requireApproval({ action: 'create', title: `Create ${path}`, path, content });
