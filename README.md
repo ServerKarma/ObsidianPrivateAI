@@ -87,6 +87,7 @@ Changes to your vault always wait for you. The dialog shows exactly what will be
 ## More features
 
 - **Open note context**: The AI knows which notes you have open, so you can ask about "this note".
+- **Ask about this note**: Right-click a note (in the editor or the file list) or some selected text to summarize it, find related notes, or turn it into a task list. The same actions are in the command palette. Each one starts a new chat about that note.
 - **Find by tag**: Ask about your `#meeting` notes and the AI limits its search to notes with that tag.
 - **Images**: Optionally, a local vision model reads the text in your images and describes what they show in detail, once, so searches can find them by either. The results are cached in the plugin folder.
 - **Chat history**: Reopen earlier chats from the History button and pick up where you left off.

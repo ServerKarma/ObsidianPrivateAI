@@ -1257,6 +1257,21 @@ export class ChatView extends ItemView {
 		this.inputElement.focus();
 	}
 
+	/**
+	 * Sends a question from an "Ask about this note" action. A chat that already has questions
+	 * is put aside (it stays in the history) so the answer is about this note alone.
+	 */
+	async askAbout(prompt: string): Promise<void> {
+		if (this.messages.some(m => m.role === 'user') || this.isStreaming) {
+			await this.startNewChat();
+		} else if (this.historyOpen) {
+			this.hideHistory();
+		}
+		this.inputElement.value = prompt;
+		this.resizeInput();
+		await this.sendMessage();
+	}
+
 	/** "Where should we start?" in a new chat, "Ask Private Local AI" once something was asked. */
 	private updatePlaceholder(): void {
 		const started = this.messages.some(m => m.role === 'user');
