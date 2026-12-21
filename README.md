@@ -108,6 +108,7 @@ Changes to your vault always wait for you. The dialog shows exactly what will be
 
 - **Open note context**: The AI knows which notes you have open, so you can ask about "this note".
 - **Find by tag**: Ask about your `#meeting` notes and the AI limits its search to notes with that tag.
+- **PDFs and canvases**: The agent searches and reads the text of PDFs and Canvas files too. PDF text is read on your device by the PDF reader built into Obsidian, once per file, and cached in the plugin folder. Scanned PDFs without a text layer have no text to find.
 - **Images**: Optionally, a local vision model reads the text in your images and describes what they show in detail, once, so searches can find them by either. The results are cached in the plugin folder.
 - **Chat history**: Reopen earlier chats from the History button and pick up where you left off.
 - **Prompt templates**: Save prompts you use often as notes in a `Prompts` folder, then type `/` in the chat box to pick one. Manage them from a window in settings, or edit them like any other note.
