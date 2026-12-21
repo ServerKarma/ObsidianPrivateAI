@@ -112,7 +112,6 @@ function createPluginStub(
     systemPrompt: 'Be concise',
     model: 'test-model',
     maxToolRounds: 5,
-    contextNotesVisible: false,
   };
   return {
     settings,
@@ -160,6 +159,9 @@ async function waitFor(check: () => boolean, timeoutMs = 2000): Promise<void> {
     await new Promise((r) => setTimeout(r, 5));
   }
 }
+
+const sourcePaths = (view: ChatView) =>
+  Array.from(view.containerEl.querySelectorAll('.local-llm-sources a.internal-link')).map((a) => a.getAttribute('data-href'));
 
 const isIdle = (view: ChatView) => !(view as any).isStreaming && !(view as any).messages.some((m: any) => m.isStreaming);
 
@@ -215,7 +217,7 @@ describe('Integration: chat view through the Pi agent and MCP tools', () => {
 
     const rendered = view.containerEl.textContent ?? '';
     expect(rendered).toContain('1000-qubit processor with error correction');
-    expect(rendered).toContain('Read 1 note');
+    expect(sourcePaths(view)).toEqual([QUANTUM_ARTICLE.path]);
     expect(rendered).not.toContain('relevant');
     expect(view.containerEl.querySelector('.local-llm-context-mode-container')).toBeNull();
   });
@@ -242,7 +244,7 @@ describe('Integration: chat view through the Pi agent and MCP tools', () => {
       ...app.vault.getAbstractFileByPath.mock.calls,
     ].map(([path]) => String(path));
     expect(lookups.filter((path) => /file:/i.test(path))).toEqual([]);
-    expect(view.containerEl.textContent ?? '').not.toContain('Read 1 note');
+    expect(view.containerEl.querySelector('.local-llm-sources')).toBeNull();
   });
 
   it('searches the whole vault for other questions, with BM25', async () => {
@@ -278,6 +280,6 @@ describe('Integration: chat view through the Pi agent and MCP tools', () => {
     const rendered = view.containerEl.textContent ?? '';
     expect(rendered).toContain('xylophone-paradox-7 discovery');
     expect(rendered).toContain('Thought process');
-    expect(rendered).toContain('Read 1 note');
+    expect(sourcePaths(view)).toEqual(['research/superconductor-breakthrough.md']);
   });
 });

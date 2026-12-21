@@ -1,5 +1,6 @@
 import { ItemView, WorkspaceLeaf, MarkdownRenderer, Notice, TFile, Keymap, setIcon } from 'obsidian';
 import { internalLinkFromEvent, linkTextOf, openNoteLink } from './noteLinks';
+import { answerSources, citedNotes, renderAnswerSources } from './answerSources';
 import { PromptTemplatePicker } from './PromptTemplatePicker';
 import { LLMService, createLLMService, ServerStatus } from '../services/LLMService';
 import { setupInstructions, welcomeNoModelsMessage } from '../services/modelGuidance';
@@ -378,6 +379,8 @@ export class ChatView extends ItemView {
 			}
 		};
 		const notesRead = new Map<string, UsedNote>();
+		// read_note calls in flight, by call id: a note counts as read only once the read worked.
+		const pendingReads = new Map<string, unknown>();
 		const onEvent = (event: ChatAgentEvent) => {
 			// A rendering problem must never break the agent run.
 			try {
@@ -390,11 +393,15 @@ export class ChatView extends ItemView {
 						// Tool activity shows in the collapsible thinking panel, not in the answer.
 						openThinking();
 						push(`\n🔧 ${describeToolCall(event.name, event.args)}\n`);
-						if (event.name === 'read_note') this.trackReadNote(event.args, notesRead);
+						if (event.name === 'read_note') pendingReads.set(event.id, event.args);
 						break;
 					case 'tool_end':
 						openThinking();
 						push(`${event.isError ? '⚠️' : '↳'} ${summarizeToolResult(event.name, event.resultText, event.isError)}\n`);
+						if (pendingReads.has(event.id)) {
+							if (!event.isError) this.trackReadNote(pendingReads.get(event.id), notesRead);
+							pendingReads.delete(event.id);
+						}
 						break;
 					case 'text':
 						closeThinking();
@@ -1095,75 +1102,11 @@ export class ChatView extends ItemView {
 			contentEl.setText(message.content);
 		}
 
-		// Show used notes information for assistant messages
-		if (message.role === 'assistant' && message.usedNotes && message.usedNotes.length > 0) {
-			const deduplicatedNotes = this.deduplicateNotesByPath(message.usedNotes);
-
-			const notesInfoEl = messageEl.createDiv({
-				cls: 'local-llm-used-notes'
-			});
-
-			const notesHeader = notesInfoEl.createDiv({
-				cls: 'local-llm-used-notes-header'
-			});
-
-			// Create header text
-			notesHeader.createSpan({
-				text: `📚 Read ${deduplicatedNotes.length} note${deduplicatedNotes.length > 1 ? 's' : ''}:`
-			});
-
-			// Create toggle link
-			const toggleLink = notesHeader.createEl('a', {
-				cls: 'local-llm-context-toggle',
-				text: this.plugin.settings.contextNotesVisible ? 'Hide' : 'Show'
-			});
-
-			// Add click handler for toggle
-			toggleLink.addEventListener('click', (e) => { void (async () => {
-				e.preventDefault();
-				const currentVisibility = this.plugin.settings.contextNotesVisible;
-				const newVisibility = !currentVisibility;
-
-				// Update setting
-				this.plugin.settings.contextNotesVisible = newVisibility;
-				await this.plugin.saveSettings();
-
-				// Update toggle text
-				toggleLink.textContent = newVisibility ? 'Hide' : 'Show';
-
-				// Show/hide notes list
-				if (newVisibility) {
-					notesList.removeClass('local-llm-used-notes-list-hidden');
-				} else {
-					notesList.addClass('local-llm-used-notes-list-hidden');
-				}
-			})(); });
-
-			const notesList = notesInfoEl.createDiv({
-				cls: `local-llm-used-notes-list ${this.plugin.settings.contextNotesVisible ? '' : 'local-llm-used-notes-list-hidden'}`
-			});
-
-			deduplicatedNotes.forEach(note => {
-				const noteEl = notesList.createDiv({
-					cls: 'local-llm-used-note-item'
-				});
-
-				noteEl.createSpan({
-					cls: 'local-llm-used-note-title',
-					text: note.title
-				});
-
-				noteEl.createSpan({
-					cls: 'local-llm-used-note-path',
-					text: ` (${note.path})`
-				});
-
-				// Make the note clickable to open it
-				noteEl.addClass('local-llm-note-clickable');
-				noteEl.addEventListener('click', () => {
-					void this.app.workspace.openLinkText(note.path, '', true);
-				});
-			});
+		// The notes the answer drew on, as links under it.
+		if (message.role === 'assistant' && !message.isStreaming) {
+			const responseEl = contentEl.querySelector<HTMLElement>('.local-llm-assistant-response');
+			const cited = responseEl ? citedNotes(this.app, responseEl) : [];
+			renderAnswerSources(messageEl, this.app, answerSources(message.usedNotes, cited));
 		}
 
 		// Actions row under the message. Its height is always reserved, so showing the
@@ -1201,18 +1144,6 @@ export class ChatView extends ItemView {
 
 		this.scrollToBottomIfFollowing();
 		return messageEl;
-	}
-
-	private deduplicateNotesByPath(notes: UsedNote[]): UsedNote[] {
-		const seenPaths = new Set<string>();
-
-		return notes.filter((note) => {
-			if (seenPaths.has(note.path)) {
-				return false;
-			}
-			seenPaths.add(note.path);
-			return true;
-		});
 	}
 
 	private stopStreaming() {

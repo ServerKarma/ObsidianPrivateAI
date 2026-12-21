@@ -89,7 +89,7 @@ describe("README capture", function () {
         await browser.pause(1000);
         await browser.executeObsidian(async ({ app }, url) => {
             const plugin = (app as any).plugins.plugins["private-ai"];
-            Object.assign(plugin.settings, { apiEndpoint: url, model: "mock-model", allowNoteChanges: true, contextNotesVisible: true });
+            Object.assign(plugin.settings, { apiEndpoint: url, model: "mock-model", allowNoteChanges: true });
             await plugin.saveSettings();
             (app as any).changeTheme?.("obsidian");
             (app.vault as any).setConfig?.("showInlineTitle", false);

@@ -40,7 +40,7 @@ describe("notelinks", function () {
     before(async function () {
         llm = await startFake(reply, { delayMs: 60 });
         await k.setupWindow();
-        await k.setSettings({ apiEndpoint: llm.url, model: "mock-model", contextNotesVisible: true });
+        await k.setSettings({ apiEndpoint: llm.url, model: "mock-model" });
         await closeNotes();
     });
 
@@ -65,8 +65,8 @@ describe("notelinks", function () {
         await expectOpen(OTHER);
 
         await closeNotes();
-        await k.caption("The \"Read 2 notes\" list below still opens notes", 0);
-        await k.click(browser.$$(`${k.CHAT} .local-llm-used-note-item`)[0], 2500);
+        await k.caption("The sources under the answer still open notes", 0);
+        await k.click(browser.$$(`${k.CHAT} .local-llm-sources a.local-llm-source`)[0], 2500);
         await expectOpen(NOTE);
         await k.stopRecording();
     });

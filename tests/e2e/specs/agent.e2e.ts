@@ -99,10 +99,11 @@ describe("Private Local AI agent in real Obsidian", function () {
         expect(toolCallsSent.length).toBeGreaterThanOrEqual(2);
         const agentRequest = llm.requests.find((r) => r.stream && r.tools);
         expect(agentRequest.tools.map((t: any) => t.function.name)).toContain("grep_notes");
-        const usedNotes = await browser.execute(() =>
-            document.querySelector('[data-type="local-llm-chat-view"] .local-llm-used-notes')?.textContent ?? "");
-        expect(usedNotes).toContain("Read 1 note");
-        expect(usedNotes).not.toContain("relevant");
+        const sources = await browser.execute(() =>
+            document.querySelector('[data-type="local-llm-chat-view"] .local-llm-sources')?.textContent ?? "");
+        expect(sources).toContain("Sources");
+        expect(sources).toContain("Water Heater");
+        expect(sources).not.toContain("relevant");
     });
 
     async function answerConfirmation(button: "allow" | "deny"): Promise<string> {
