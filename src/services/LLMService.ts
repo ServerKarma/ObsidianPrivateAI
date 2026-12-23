@@ -462,6 +462,27 @@ export class LLMService {
 	}
 
 	/**
+	 * Every chat model the server offers, with what it reports about each. `reached` is false
+	 * when nothing answers at the endpoint, and `listed` false when something answers but
+	 * doesn't list models (not a local AI server).
+	 */
+	async listChatModels(): Promise<{ reached: boolean; listed: boolean; models: Array<ChatModelInfo & { sizeBytes?: number }> }> {
+		const catalog = await this.fetchModelCatalog();
+		return {
+			reached: catalog.reached,
+			listed: catalog.listed,
+			models: catalog.models.filter(isChatModel).map((m) => ({
+				id: m.id,
+				loaded: !!m.loaded,
+				vision: m.vision,
+				toolUse: m.toolUse,
+				contextLength: m.contextLength,
+				sizeBytes: m.sizeBytes,
+			})),
+		};
+	}
+
+	/**
 	 * The chat model to use when none is configured: one already loaded on the server if
 	 * there is one (so the server is not made to load another), else the smallest one
 	 * that can use tools.
