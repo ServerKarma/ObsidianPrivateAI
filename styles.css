@@ -994,6 +994,148 @@
 	font-size: var(--font-ui-small);
 }
 
+/* Before/after diff in the change dialog */
+.local-llm-confirm-change-wide {
+	width: min(760px, 92vw);
+}
+
+.local-llm-diff-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+	margin-top: var(--size-4-3);
+}
+
+.local-llm-diff-head .local-llm-confirm-change-label {
+	margin-top: 0;
+}
+
+.local-llm-diff-bulk {
+	display: flex;
+	gap: var(--size-4-1);
+}
+
+.local-llm-diff {
+	max-height: 360px;
+	overflow: auto;
+	margin-top: var(--size-4-2);
+	padding: var(--size-4-1) 0;
+	border-radius: var(--radius-s);
+	background: var(--background-secondary);
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-small);
+	user-select: text;
+}
+
+.local-llm-diff-line {
+	display: flex;
+	min-height: 1.5em;
+	line-height: 1.5;
+	padding: 0 var(--size-4-2);
+}
+
+.local-llm-diff-sign {
+	flex: 0 0 1.5em;
+	color: var(--text-faint);
+	user-select: none;
+}
+
+.local-llm-diff-text {
+	flex: 1;
+	min-width: 0;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.local-llm-diff-line.is-same,
+.local-llm-diff-context .local-llm-diff-line {
+	color: var(--text-muted);
+}
+
+.local-llm-diff-line.is-removed {
+	background: rgba(var(--color-red-rgb), 0.12);
+}
+
+.local-llm-diff-line.is-added {
+	background: rgba(var(--color-green-rgb), 0.12);
+}
+
+.local-llm-diff-line.is-removed .local-llm-diff-sign {
+	color: var(--color-red);
+}
+
+.local-llm-diff-line.is-added .local-llm-diff-sign {
+	color: var(--color-green);
+}
+
+.local-llm-diff-line.is-removed .local-llm-diff-word {
+	background: rgba(var(--color-red-rgb), 0.3);
+	border-radius: var(--radius-s);
+}
+
+.local-llm-diff-line.is-added .local-llm-diff-word {
+	background: rgba(var(--color-green-rgb), 0.3);
+	border-radius: var(--radius-s);
+}
+
+.local-llm-diff-hunk {
+	margin: var(--size-4-1) 0;
+}
+
+.local-llm-diff-hunk-bar {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	padding: var(--size-4-1) var(--size-4-2);
+	font-family: var(--font-interface);
+	color: var(--text-muted);
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.local-llm-diff-hunk-name {
+	font-weight: var(--font-semibold);
+}
+
+.local-llm-diff-hunk-status {
+	flex: 1;
+}
+
+.local-llm-diff-hunk-bar button {
+	font-size: var(--font-ui-smaller);
+	padding: var(--size-2-1) var(--size-4-2);
+	height: auto;
+}
+
+/* A rejected change keeps the old lines, so show them as plain text and strike the new ones. */
+.local-llm-diff-hunk.is-rejected .local-llm-diff-line.is-removed {
+	background: transparent;
+}
+
+.local-llm-diff-hunk.is-rejected .local-llm-diff-line.is-removed .local-llm-diff-sign {
+	visibility: hidden;
+}
+
+.local-llm-diff-hunk.is-rejected .local-llm-diff-line.is-removed .local-llm-diff-word {
+	background: transparent;
+}
+
+.local-llm-diff-hunk.is-rejected .local-llm-diff-line.is-added {
+	background: transparent;
+	color: var(--text-faint);
+	text-decoration: line-through;
+}
+
+.local-llm-diff-hunk.is-rejected .local-llm-diff-line.is-added .local-llm-diff-word {
+	background: transparent;
+}
+
+.local-llm-diff-fold {
+	padding: 0 var(--size-4-2) 0 calc(var(--size-4-2) + 1.5em);
+	color: var(--text-faint);
+	font-style: italic;
+}
+
 /* Saved chats list (History button) */
 .local-llm-messages-hidden,
 .local-llm-history-hidden {

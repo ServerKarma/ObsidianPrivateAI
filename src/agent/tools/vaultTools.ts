@@ -12,6 +12,7 @@ import {
 } from '../vault/VaultPort';
 import { DocumentKind, VaultSearch } from '../search/VaultSearch';
 import { parseTagFilter } from '../search/tags';
+import { DiffPart, applyParts, countChanges, diffParts } from './lineDiff';
 
 /**
  * One vault tool, described once. The built-in MCP server publishes these
@@ -42,14 +43,26 @@ export interface ChangeRequest {
 	/** edit: the passage being replaced and its replacement. */
 	before?: string;
 	after?: string;
+	/**
+	 * edit/append: the lines the change touches, before and after, plus a few unchanged lines
+	 * around them, so the dialog can show a diff. For an edit, `diffParts(lines.before, lines.after)`
+	 * numbers the separate changes that can be accepted or rejected one by one.
+	 */
+	lines?: { before: string; after: string; above: string[]; below: string[] };
 }
 
 /**
- * Asks the user to approve one change. Resolves true only on an explicit yes.
- * Every write tool calls this before touching the vault, so nothing is written
- * without the user's say-so.
+ * The user's answer: true or false for the whole change, or, for an edit made of several
+ * changes, the numbers of the ones they accepted (the rest are left as they were).
  */
-export type ConfirmChange = (request: ChangeRequest) => Promise<boolean>;
+export type ChangeDecision = boolean | { accepted: number[] };
+
+/**
+ * Asks the user to approve one change. Only an explicit yes (true, or at least one
+ * accepted part) lets the change through. Every write tool calls this before touching
+ * the vault, so nothing is written without the user's say-so.
+ */
+export type ConfirmChange = (request: ChangeRequest) => Promise<ChangeDecision>;
 
 export interface VaultToolContext {
 	vault: VaultPort;
@@ -61,6 +74,8 @@ export interface VaultToolContext {
 export const DECLINED_MESSAGE = 'The user declined this change, so nothing was changed. Do not retry it unless the user asks again.';
 
 const DEFAULT_READ_LINES = 400;
+/** Unchanged lines shown above and below a change in the review dialog. */
+const CONTEXT_LINES = 3;
 
 /** How search_notes marks results that aren't notes. */
 const KIND_LABELS: Record<DocumentKind, string> = {
@@ -123,20 +138,51 @@ function describeOpenPath(path: string): string {
 	return `${outsideNoteName(path)} (opened from outside the vault: read_note can read it by this name while it is active; search and the other tools cannot reach it)`;
 }
 
+/** Tool result for an edit the user accepted only in part, so the model knows what was left out. */
+function describePartialEdit(path: string, parts: DiffPart[], accepted: ReadonlySet<number>): string {
+	const changes = parts.filter((p): p is Extract<DiffPart, { kind: 'change' }> => p.kind === 'change');
+	const quote = (lines: string[]) => {
+		const text = lines.join('\n');
+		return JSON.stringify(text.length > 160 ? `${text.slice(0, 160)}…` : text);
+	};
+	const rejected = changes
+		.filter((c) => !accepted.has(c.index))
+		.map((c) => {
+			const what = !c.removed.length ? `did not add ${quote(c.added)}`
+				: !c.added.length ? `kept ${quote(c.removed)} (not deleted)`
+					: `kept ${quote(c.removed)} instead of ${quote(c.added)}`;
+			return `- change ${c.index + 1}: ${what}`;
+		});
+	return [
+		`Edited ${path}, but the user accepted only ${changes.length - rejected.length} of ${changes.length} changes. ` +
+			'The rejected ones were left as they were; do not make them again unless the user asks:',
+		...rejected,
+	].join('\n');
+}
+
 /** Thrown when a tool is pointed at a note the user opened from outside the vault. */
 class OutsideVaultError extends Error {}
 
 export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 	const { vault, search, confirm } = ctx;
 
-	const requireApproval = async (request: ChangeRequest): Promise<void> => {
-		let approved: boolean;
+	/**
+	 * Resolves with the accepted part numbers when the user accepted only some parts of an
+	 * edit, or null when they approved the whole change. Throws when they declined.
+	 */
+	const requireApproval = async (request: ChangeRequest): Promise<Set<number> | null> => {
+		let decision: ChangeDecision;
 		try {
-			approved = await confirm(request);
+			decision = await confirm(request);
 		} catch {
-			approved = false;
+			decision = false;
 		}
-		if (approved !== true) throw new Error(DECLINED_MESSAGE);
+		if (decision === true) return null;
+		if (typeof decision === 'object' && decision !== null && Array.isArray(decision.accepted)) {
+			const accepted = new Set(decision.accepted.filter((n) => Number.isInteger(n)));
+			if (accepted.size > 0) return accepted;
+		}
+		throw new Error(DECLINED_MESSAGE);
 	};
 
 	/**
@@ -427,13 +473,40 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 					}
 					return first;
 				};
-				locate(await vault.read(file.path));
-				await requireApproval({ action: 'edit', title: `Edit ${file.path}`, path: file.path, before: oldText, after: newText });
+				const current = await vault.read(file.path);
+				const start = locate(current);
+				// Widen the passage to whole lines, so the dialog can show a line diff of it.
+				const lineStart = current.lastIndexOf('\n', start - 1) + 1;
+				const passageEnd = start + oldText.length;
+				const nextBreak = current.indexOf('\n', passageEnd);
+				const lineEnd = nextBreak < 0 ? current.length : nextBreak;
+				const prefix = current.slice(lineStart, start);
+				const suffix = current.slice(passageEnd, lineEnd);
+				const lines = {
+					before: prefix + oldText + suffix,
+					after: prefix + newText + suffix,
+					above: lineStart === 0 ? [] : current.slice(0, lineStart - 1).split('\n').slice(-CONTEXT_LINES),
+					below: lineEnd >= current.length ? [] : current.slice(lineEnd + 1).split('\n').slice(0, CONTEXT_LINES),
+				};
+				const accepted = await requireApproval({ action: 'edit', title: `Edit ${file.path}`, path: file.path, before: oldText, after: newText, lines });
 				// Re-read: the note may have changed while the user was deciding.
 				const content = await vault.read(file.path);
 				const first = locate(content);
-				await vault.modify(file.path, content.slice(0, first) + newText + content.slice(first + oldText.length));
-				return `Edited ${file.path}.`;
+				const parts = diffParts(lines.before, lines.after);
+				const total = countChanges(parts);
+				if (accepted === null || [...Array(total).keys()].every((i) => accepted.has(i))) {
+					await vault.modify(file.path, content.slice(0, first) + newText + content.slice(first + oldText.length));
+					return `Edited ${file.path}.`;
+				}
+				// Only some changes were accepted: rebuild the touched lines from those.
+				const from = first - prefix.length;
+				const to = first + oldText.length + suffix.length;
+				const wholeLines = (from === 0 || content[from - 1] === '\n') && (to === content.length || content[to] === '\n');
+				if (from < 0 || !wholeLines || content.slice(from, first) !== prefix || content.slice(first + oldText.length, to) !== suffix) {
+					throw new Error(`${file.path} changed while the user was reviewing the edit, so nothing was changed. Read it again before retrying.`);
+				}
+				await vault.modify(file.path, content.slice(0, from) + applyParts(parts, accepted) + content.slice(to));
+				return describePartialEdit(file.path, parts, accepted);
 			},
 		},
 		{
@@ -463,7 +536,15 @@ export function createVaultTools(ctx: VaultToolContext): VaultToolDefinition[] {
 					await vault.create(path, content);
 					return `Created ${path}.`;
 				}
-				await requireApproval({ action: 'append', title: `Add to the end of ${existing.path}`, path: existing.path, content });
+				const before = await vault.read(existing.path);
+				const tail = before.replace(/\n$/, '').split('\n').slice(-CONTEXT_LINES);
+				await requireApproval({
+					action: 'append',
+					title: `Add to the end of ${existing.path}`,
+					path: existing.path,
+					content,
+					lines: { before: '', after: content, above: before.length === 0 ? [] : tail, below: [] },
+				});
 				const current = await vault.read(existing.path);
 				const sep = current.length === 0 || current.endsWith('\n') ? '' : '\n';
 				await vault.modify(existing.path, current + sep + content);
