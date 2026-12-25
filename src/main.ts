@@ -1,5 +1,6 @@
-import { App, DropdownComponent, Notice, Plugin, PluginSettingTab, SettingDefinitionItem, WorkspaceLeaf } from 'obsidian';
+import { App, DropdownComponent, Notice, Plugin, PluginSettingTab, SettingDefinitionItem, TFile, WorkspaceLeaf } from 'obsidian';
 import { ChatView } from './views/ChatView';
+import { NOTE_ACTIONS, NoteActionId, NoteTarget, buildNoteActionPrompt } from './views/noteActions';
 import { LoggingUtility } from './utils/LoggingUtility';
 import { AgentRuntime } from './agent/obsidian/AgentRuntime';
 import { ChatAgentError, NO_TOOL_ROUND_LIMIT, PiChatAgent } from './agent/pi/PiChatAgent';
@@ -225,6 +226,8 @@ export default class LocalLLMPlugin extends Plugin {
 			name: 'Manage prompt templates',
 			callback: () => this.openPromptTemplates()
 		});
+
+		this.registerNoteActions();
 
 		// Add settings tab
 		this.settingTab = new LocalLLMSettingTab(this.app, this);
@@ -604,6 +607,64 @@ export default class LocalLLMPlugin extends Plugin {
 		if (choice === 'star') window.open(GITHUB_REPO_URL, '_blank');
 		this.settings.reviewLinkClicked = true;
 		await this.saveData(this.settings);
+	}
+
+	/** Right-click and command palette actions that ask the chat about a note or the selected text. */
+	private registerNoteActions(): void {
+		for (const action of NOTE_ACTIONS) {
+			this.addCommand({
+				id: `ask-${action.id}`,
+				name: action.commandName,
+				icon: action.icon,
+				editorCheckCallback: (checking, editor, ctx) => {
+					const file = ctx.file;
+					if (!file || file.extension !== 'md') return false;
+					if (!checking) {
+						void this.askAboutNote(action.id, { path: file.path, basename: file.basename, selection: editor.getSelection() });
+					}
+					return true;
+				}
+			});
+		}
+
+		this.registerEvent(this.app.workspace.on('editor-menu', (menu, editor, info) => {
+			const file = info.file;
+			if (!file || file.extension !== 'md') return;
+			const selection = editor.getSelection();
+			const hasSelection = selection.trim().length > 0;
+			for (const action of NOTE_ACTIONS) {
+				menu.addItem(item => item
+					.setTitle(hasSelection ? action.selectionTitle : action.noteTitle)
+					.setIcon(action.icon)
+					.setSection('private-ai')
+					.onClick(() => void this.askAboutNote(action.id, {
+						path: file.path, basename: file.basename, selection: hasSelection ? selection : undefined
+					})));
+			}
+		}));
+
+		this.registerEvent(this.app.workspace.on('file-menu', (menu, file) => {
+			if (!(file instanceof TFile) || file.extension !== 'md') return;
+			for (const action of NOTE_ACTIONS) {
+				menu.addItem(item => item
+					.setTitle(action.noteTitle)
+					.setIcon(action.icon)
+					.setSection('private-ai')
+					.onClick(() => void this.askAboutNote(action.id, { path: file.path, basename: file.basename })));
+			}
+		}));
+	}
+
+	/** Opens the chat and asks it about the note (or the selection in it). */
+	async askAboutNote(actionId: NoteActionId, target: NoteTarget): Promise<void> {
+		await this.activateView();
+		const view = this.app.workspace.getLeavesOfType(CHAT_VIEW_TYPE)[0]?.view;
+		if (!(view instanceof ChatView)) return;
+		try {
+			await view.askAbout(buildNoteActionPrompt(actionId, target));
+		} catch (error) {
+			LoggingUtility.error('Could not ask about the note:', error);
+		}
 	}
 
 	async activateView() {
