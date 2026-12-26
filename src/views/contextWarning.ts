@@ -25,16 +25,18 @@ export function contextWarning(status: ContextStatus | null, server?: ServerType
 	if (!status) return null;
 	const small = status.contextKnown && status.contextWindow < SMALL_CONTEXT_TOKENS;
 	const raise = raiseContextHint(server);
+	// A server may say a chat is too long without saying how long it may be.
+	const size = status.contextKnown ? `${tokens(status.contextWindow)}-token context` : 'context';
 	const hint = small ? ` For more room, ${raise.charAt(0).toLowerCase()}${raise.slice(1)}.` : '';
 	if (status.trimmed) {
 		return {
 			level: 'error',
-			text: `This chat no longer fits the model's ${tokens(status.contextWindow)}-token context, so the oldest messages were left out. ` +
+			text: `This chat no longer fits the model's ${size}, so the oldest messages were left out. ` +
 				`Answers may lose track of what was said earlier. A new chat keeps answers on track.${hint}`,
 			offerNewChat: true,
 		};
 	}
-	if (status.fullness >= NEAR_LIMIT_FULLNESS) {
+	if (status.contextKnown && status.fullness >= NEAR_LIMIT_FULLNESS) {
 		const next = compactionFailed
 			? 'The model could not summarize older messages, so they will soon be left out.'
 			: 'Older messages will be summarized soon, so early details may be missed.';

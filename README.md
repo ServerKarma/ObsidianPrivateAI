@@ -83,7 +83,7 @@ You need Obsidian on a Mac or Windows computer, and a local AI server to run the
 | Jan | `http://localhost:1337/v1/chat/completions` | Start the Local API Server in Jan's settings with CORS on. If you set an API key there, enter it in Private Local AI too. |
 | Other | your server's `/v1/chat/completions` | Any OpenAI-compatible server with tool calling. |
 
-Private Local AI reads which models are downloaded, which one is loaded, whether it can use tools and images, and its context length from LM Studio, Ollama and llama.cpp. For other servers it uses the model you pick and assumes an 8k context.
+Private Local AI reads which models are downloaded, which one is loaded, whether it can use tools and images, and its context length from LM Studio, Ollama and llama.cpp. Jan and other servers don't report a context length, so Private Local AI uses the model you pick, sends the whole chat, and only makes room by summarizing older messages once the server says a request is too long.
 
 Pick a model that supports tool use and, to read and describe images, vision. These run on an Apple-silicon MacBook (M1 or later):
 

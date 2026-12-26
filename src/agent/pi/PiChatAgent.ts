@@ -6,6 +6,7 @@ import type { Api, AuthContext, ClientIdentity, Model } from '@earendil-works/pi
 import { stream as openAICompletionsStream, streamSimple as openAICompletionsStreamSimple } from '@earendil-works/pi-ai/api/openai-completions';
 import { buildSystemPrompt } from './systemPrompt';
 import { SummaryRequestMessage, cleanSummary, compactionSplit, historyChars, isCompacted, messageChars, summaryMessages, summaryRequest } from './compaction';
+import { contextLimitFromError, endedInOverflow } from './contextOverflow';
 
 export interface PiChatSettings {
 	/** OpenAI-compatible chat completions URL, e.g. http://localhost:1234/v1/chat/completions */
@@ -25,8 +26,10 @@ export interface ResolvedModel {
 }
 
 /**
- * Context length assumed when the server doesn't report one (Jan or another OpenAI-compatible
- * server, or the model isn't loaded yet). LM Studio, Ollama and llama.cpp report the real value.
+ * Context length put on Pi's model when the server doesn't report one (Jan or another
+ * OpenAI-compatible server, or the model isn't loaded yet). Pi needs a number, but nothing is
+ * trimmed, summarized or warned about because of it: the chat is sent whole until the server
+ * says it is too long.
  */
 export const FALLBACK_CONTEXT_WINDOW = 8192;
 
@@ -36,6 +39,10 @@ export const HISTORY_SHARE = 0.75;
 export const CHARS_PER_TOKEN = 3;
 /** Room always left for the conversation, even when the instructions and tools fill most of a small context. */
 const MIN_HISTORY_CHARS = 4000;
+/** Times one question is made smaller and sent again after the server says it is too long. */
+const MAX_OVERFLOW_RETRIES = 3;
+/** A retry sends at most this share of the conversation the server just refused. */
+const OVERFLOW_SHRINK = 0.7;
 /** Share of the context window the summary request may fill. */
 const SUMMARY_REQUEST_SHARE = 0.5;
 
@@ -67,9 +74,9 @@ export type ChatAgentEvent =
 
 export interface ContextStatus {
 	modelId: string;
-	/** Context length the model runs with (FALLBACK_CONTEXT_WINDOW when the server doesn't say). */
+	/** Context length the model runs with; 0 when the server hasn't said. */
 	contextWindow: number;
-	/** Whether the server reported contextWindow, rather than it being assumed. */
+	/** Whether the server gave contextWindow, up front or in an error about a request that was too long. */
 	contextKnown: boolean;
 	/** Tokens the last request used: the server's count after a reply, an estimate before. */
 	usedTokens: number;
@@ -275,6 +282,8 @@ function onlyRepeats(assistantMessage: unknown, seen: Set<string>): boolean {
 export class PiChatAgent {
 	private history: AgentMessage[] = [];
 	private running: Agent | null = null;
+	/** Context length learned from a "too long" error, for servers that don't report it. Forgotten with the chat, as the model may be reloaded with another. */
+	private learnedContext: { key: string; window: number } | null = null;
 
 	constructor(private readonly deps: PiChatAgentDeps) {}
 
@@ -286,6 +295,7 @@ export class PiChatAgent {
 		this.running?.abort();
 		this.running = null;
 		this.history = [];
+		this.learnedContext = null;
 	}
 
 	/** Continues a saved chat: the next turn sees these messages as the conversation so far. */
@@ -341,13 +351,16 @@ export class PiChatAgent {
 		}
 		const useTools = options.useTools !== false;
 		const tools = useTools ? await this.deps.loadTools() : [];
-		const contextWindow = resolved?.contextWindow ?? FALLBACK_CONTEXT_WINDOW;
-		const model = (this.deps.buildModel ?? buildLocalModel)(settings, modelId, contextWindow);
+		const contextKey = `${settings.apiEndpoint}|${modelId}`;
+		// Undefined when the server doesn't report it and hasn't refused a request yet. Then the chat is not limited.
+		let contextWindow = resolved?.contextWindow ?? (this.learnedContext?.key === contextKey ? this.learnedContext.window : undefined);
+		const model = (this.deps.buildModel ?? buildLocalModel)(settings, modelId, contextWindow ?? FALLBACK_CONTEXT_WINDOW);
 		// History gets most of the window, leaving room for the reply, at roughly 3 characters per token.
 		const systemPrompt = buildSystemPrompt(settings.systemPrompt, tools.length > 0, this.deps.now?.());
 		// The instructions and tool list go with every request, so they come out of the room for history.
 		const fixedChars = systemPrompt.length + JSON.stringify(tools.map((t) => ({ n: t.name, d: t.description, p: t.parameters }))).length;
-		const budgetChars = Math.max(MIN_HISTORY_CHARS, Math.floor(contextWindow * HISTORY_SHARE) * CHARS_PER_TOKEN - fixedChars);
+		const budgetFor = (window: number) => Math.max(MIN_HISTORY_CHARS, Math.floor(window * HISTORY_SHARE) * CHARS_PER_TOKEN - fixedChars);
+		let budgetChars = contextWindow === undefined ? Infinity : budgetFor(contextWindow);
 		const content = options.context ? `${options.context}\n\nUser question: ${userText}` : userText;
 
 		// A failing UI callback must not abort the agent run.
@@ -358,17 +371,19 @@ export class PiChatAgent {
 				// ignored
 			}
 		};
-		await this.compactIfNeeded(model, content.length, budgetChars, contextWindow, emit, signal);
+		if (contextWindow !== undefined) await this.compactIfNeeded(model, content.length, budgetChars, contextWindow, emit, signal);
 		const status = (usedTokens: number, trimmed: boolean, messages: readonly AgentMessage[]): ContextStatus => ({
 			modelId,
 			fullness: Math.min(1, historyChars(withoutSystemMessages(messages)) / budgetChars),
-			contextWindow,
-			contextKnown: resolved?.contextWindow !== undefined,
+			contextWindow: contextWindow ?? 0,
+			contextKnown: contextWindow !== undefined,
 			usedTokens,
 			trimmed,
 			compacted: isCompacted(withoutSystemMessages(messages)),
 		});
 		let trimmedThisTurn = false;
+		/** Size of the conversation in the last request, before the system prompt and tools. */
+		let sentChars = 0;
 
 		let toolRounds = 0;
 		let lastAssistant: unknown = null;
@@ -395,7 +410,8 @@ export class PiChatAgent {
 			transformContext: async (messages) => {
 				const pruned = pruneToBudget(messages, budgetChars);
 				trimmedThisTurn = pruned !== messages;
-				const estimate = Math.round((fixedChars + historyChars(withoutSystemMessages(pruned))) / CHARS_PER_TOKEN);
+				sentChars = historyChars(withoutSystemMessages(pruned));
+				const estimate = Math.round((fixedChars + sentChars) / CHARS_PER_TOKEN);
 				emit({ type: 'context', status: status(estimate, trimmedThisTurn, pruned) });
 				return pruned;
 			},
@@ -471,6 +487,32 @@ export class PiChatAgent {
 		this.running = agent;
 		try {
 			await agent.prompt(content);
+			// A server that didn't report its context length says so when a request is too long. Learn it
+			// from that, make room, and carry on from the same point instead of failing the question.
+			for (let retry = 0; retry < MAX_OVERFLOW_RETRIES && resolved?.contextWindow === undefined; retry++) {
+				if (signal?.aborted || !endedInOverflow(agent.state.messages)) break;
+				const refused = budgetChars;
+				const window = contextLimitFromError(agent.state.errorMessage ?? '');
+				if (window !== undefined) {
+					contextWindow = window;
+					this.learnedContext = { key: contextKey, window };
+				}
+				budgetChars = Math.max(MIN_HISTORY_CHARS, Math.min(contextWindow === undefined ? Infinity : budgetFor(contextWindow), Math.floor(sentChars * OVERFLOW_SHRINK)));
+				if (budgetChars >= refused) break;
+				// Without the refused reply: the chat before this question, then this question and its tool calls.
+				const failed = agent.state.messages.slice(0, -1);
+				const lead = failed.filter((m) => m.role === 'system');
+				const turn = withoutSystemMessages(failed).slice(this.history.length);
+				const room = contextWindow ?? Math.floor((fixedChars + budgetChars) / CHARS_PER_TOKEN);
+				await this.compactIfNeeded(model, historyChars(turn), budgetChars, room, emit, signal);
+				// A new chat was started meanwhile.
+				if (this.running !== agent) break;
+				const next = [...lead, ...this.history, ...turn];
+				// Nothing left to make shorter: the question itself is too long.
+				if (historyChars(withoutSystemMessages(pruneToBudget(next, budgetChars))) >= sentChars) break;
+				agent.state.messages = next;
+				await agent.continue();
+			}
 		} finally {
 			signal?.removeEventListener('abort', onAbort);
 			if (this.running === agent) this.running = null;
@@ -488,6 +530,11 @@ export class PiChatAgent {
 		}
 		if (agent.state.errorMessage) {
 			// Leave history as it was before this failed turn.
+			if (endedInOverflow(agent.state.messages)) {
+				const size = contextWindow === undefined ? 'context' : `${contextWindow.toLocaleString('en-US')}-token context`;
+				throw new ChatAgentError(`This question, with the notes sent along with it, is too long for the model's ${size}. ` +
+					'Load the model with a longer context in your local AI server, or close some notes or start a new chat, then try again.');
+			}
 			throw new ChatAgentError(agent.state.errorMessage);
 		}
 		this.history = withoutSystemMessages(agent.state.messages);
