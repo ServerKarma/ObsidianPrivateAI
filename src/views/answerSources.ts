@@ -28,6 +28,16 @@ export function citedNotes(app: App, responseEl: HTMLElement): AnswerSource[] {
 	return cited;
 }
 
+/** Notes behind citation links taken out of an answer (citationLinks.ts) that exist in the vault. */
+export function citationSources(app: App, linkTexts: string[]): AnswerSource[] {
+	const notes: AnswerSource[] = [];
+	for (const linkText of linkTexts) {
+		const file = resolveNoteLink(app, linkText);
+		if (file) notes.push({ title: file.basename, path: file.path });
+	}
+	return notes;
+}
+
 /** Notes read first, in reading order, then cited ones; each note once. */
 export function answerSources(read: AnswerSource[] | undefined, cited: AnswerSource[]): AnswerSource[] {
 	const seen = new Set<string>();
