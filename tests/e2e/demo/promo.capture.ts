@@ -49,7 +49,7 @@ describe("promo", function () {
             req("electron").webFrame.setZoomFactor(z);
         }, W, H, ZOOM);
         await browser.pause(1000);
-        await k.setSettings({ apiEndpoint: llm.url, model: "mock-model", contextNotesVisible: false });
+        await k.setSettings({ apiEndpoint: llm.url, model: "mock-model" });
         await browser.executeObsidian(async ({ app }, p) => {
             (app as any).changeTheme?.("obsidian");
             (app.vault as any).setConfig?.("showInlineTitle", false);

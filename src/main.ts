@@ -45,8 +45,6 @@ export interface LocalLLMSettings {
 	saveChatHistory: boolean;
 	// Days to keep saved chats; 0 keeps them indefinitely
 	chatRetentionDays: number;
-	// Context notes visibility setting
-	contextNotesVisible: boolean;
 	// Review prompt tracking
 	usageTimeMs: number;
 	lastUsageStartTimestamp: number | null;
@@ -84,7 +82,6 @@ export const DEFAULT_SETTINGS: LocalLLMSettings = {
 	promptTemplatesFolder: 'Prompts',
 	saveChatHistory: true,
 	chatRetentionDays: 0,
-	contextNotesVisible: false,
 	usageTimeMs: 0,
 	lastUsageStartTimestamp: null,
 	lastReviewPromptTimestamp: null,
