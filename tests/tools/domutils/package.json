@@ -1,0 +1,13 @@
+{
+  "name": "domutils",
+  "version": "4.1.2",
+  "description": "Patched domutils 4 plus the re-exports it dropped, which cheerio 1.2 (used by WebdriverIO) still needs.",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": "./index.js",
+  "dependencies": {
+    "domhandler": "^6.0.1",
+    "domutils-patched": "npm:domutils@^4.1.2"
+  }
+}

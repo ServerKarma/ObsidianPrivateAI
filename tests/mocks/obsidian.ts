@@ -177,6 +177,7 @@ export class Notice {
 }
 
 export class TFile {}
+export const loadPdfJs = vi.fn();
 export class Events {}
 export class ProgressBarComponent {}
 

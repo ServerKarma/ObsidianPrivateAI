@@ -63,4 +63,14 @@ describe('note links in chat answers', () => {
 		expect(await openNoteLink(app, 'Work/Made Up.md', false)).toBe(false);
 		expect(openLinkText).not.toHaveBeenCalled();
 	});
+
+	it('refuses model-generated links outside the vault, including lookup by basename', async () => {
+		const outside = 'file:/Users/someone/Downloads/private.md';
+		const { app, openLinkText } = fakeApp(['Work/Q3 Plan.md', outside]);
+		for (const path of [outside, '/file:/Users/someone/Downloads/private.md', '../private.md', '.obsidian/plugins/private-ai/data.json', 'private.md']) {
+			expect(resolveNoteLink(app, path)).toBeNull();
+			expect(await openNoteLink(app, path, false)).toBe(false);
+		}
+		expect(openLinkText).not.toHaveBeenCalled();
+	});
 });

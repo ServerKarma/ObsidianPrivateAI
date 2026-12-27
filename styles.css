@@ -618,70 +618,88 @@
 	}
 }
 
-/* Used notes display */
-.local-llm-used-notes {
+/* Sources under an answer: the notes it drew on, as links */
+.local-llm-sources {
 	margin-top: 8px;
-	padding: 8px;
-	background: var(--background-secondary);
-	border-radius: 4px;
-	border-left: 3px solid var(--interactive-accent);
-	font-size: 12px;
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 6px;
+	font-size: var(--font-ui-smaller);
 }
 
-.local-llm-used-notes-header {
-	font-weight: 600;
-	color: var(--text-normal);
-	margin-bottom: 4px;
+.local-llm-sources-label {
+	color: var(--text-muted);
+	font-weight: var(--font-semibold);
+}
+
+.local-llm-sources-list {
 	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	min-width: 0;
+}
+
+.local-llm-sources-list .local-llm-source {
+	display: inline-flex;
 	align-items: center;
-	gap: 8px;
+	gap: 4px;
+	max-width: 100%;
+	padding: 2px 8px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	background: var(--background-secondary);
+	color: var(--text-normal);
+	text-decoration: none;
+	cursor: pointer;
 }
 
-.local-llm-used-notes-list {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
+.local-llm-sources-list a.local-llm-source:hover {
+	background: var(--background-modifier-hover);
+	border-color: var(--interactive-accent);
+	color: var(--text-accent);
 }
 
-.local-llm-used-notes-list-hidden {
+.local-llm-sources-list .local-llm-source-missing {
+	color: var(--text-faint);
+	text-decoration: line-through;
+	cursor: default;
+}
+
+.local-llm-sources-list .local-llm-source-hidden {
 	display: none;
 }
 
-.local-llm-context-toggle {
-	color: var(--interactive-accent);
-	text-decoration: none;
-	font-size: 11px;
-	font-weight: 500;
-	cursor: pointer;
-	transition: color 0.2s ease;
-}
-
-.local-llm-context-toggle:hover {
-	color: var(--interactive-accent-hover);
-	text-decoration: underline;
-}
-
-.local-llm-used-note-item {
-	padding: 4px 6px;
-	border-radius: 3px;
-	transition: background-color 0.2s ease;
-	display: flex;
-	align-items: center;
-	gap: 4px;
-}
-
-.local-llm-used-note-item:hover {
-	background: var(--background-modifier-hover);
-}
-
-.local-llm-used-note-title {
-	font-weight: 500;
-	color: var(--text-normal);
-}
-
-.local-llm-used-note-path {
+.local-llm-source-icon {
+	display: inline-flex;
 	color: var(--text-muted);
-	font-size: 11px;
+}
+
+.local-llm-source-icon svg {
+	width: var(--icon-xs);
+	height: var(--icon-xs);
+}
+
+.local-llm-source-title {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.local-llm-sources-list .local-llm-sources-more {
+	padding: 2px 8px;
+	height: auto;
+	font-size: inherit;
+	color: var(--text-muted);
+	background: transparent;
+	box-shadow: none;
+	border: 1px dashed var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	cursor: pointer;
+}
+
+.local-llm-sources-list .local-llm-sources-more:hover {
+	color: var(--text-normal);
 }
 
 /* Copy button under each message */
@@ -965,10 +983,6 @@
 	display: none;
 }
 
-.local-llm-note-clickable {
-	cursor: pointer;
-}
-
 .local-llm-selectable-content {
 	user-select: text;
 }
@@ -992,6 +1006,148 @@
 	border-radius: var(--radius-s);
 	background: var(--background-secondary);
 	font-size: var(--font-ui-small);
+}
+
+/* Before/after diff in the change dialog */
+.local-llm-confirm-change-wide {
+	width: min(760px, 92vw);
+}
+
+.local-llm-diff-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-4-2);
+	margin-top: var(--size-4-3);
+}
+
+.local-llm-diff-head .local-llm-confirm-change-label {
+	margin-top: 0;
+}
+
+.local-llm-diff-bulk {
+	display: flex;
+	gap: var(--size-4-1);
+}
+
+.local-llm-diff {
+	max-height: 360px;
+	overflow: auto;
+	margin-top: var(--size-4-2);
+	padding: var(--size-4-1) 0;
+	border-radius: var(--radius-s);
+	background: var(--background-secondary);
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-small);
+	user-select: text;
+}
+
+.local-llm-diff-line {
+	display: flex;
+	min-height: 1.5em;
+	line-height: 1.5;
+	padding: 0 var(--size-4-2);
+}
+
+.local-llm-diff-sign {
+	flex: 0 0 1.5em;
+	color: var(--text-faint);
+	user-select: none;
+}
+
+.local-llm-diff-text {
+	flex: 1;
+	min-width: 0;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.local-llm-diff-line.is-same,
+.local-llm-diff-context .local-llm-diff-line {
+	color: var(--text-muted);
+}
+
+.local-llm-diff-line.is-removed {
+	background: rgba(var(--color-red-rgb), 0.12);
+}
+
+.local-llm-diff-line.is-added {
+	background: rgba(var(--color-green-rgb), 0.12);
+}
+
+.local-llm-diff-line.is-removed .local-llm-diff-sign {
+	color: var(--color-red);
+}
+
+.local-llm-diff-line.is-added .local-llm-diff-sign {
+	color: var(--color-green);
+}
+
+.local-llm-diff-line.is-removed .local-llm-diff-word {
+	background: rgba(var(--color-red-rgb), 0.3);
+	border-radius: var(--radius-s);
+}
+
+.local-llm-diff-line.is-added .local-llm-diff-word {
+	background: rgba(var(--color-green-rgb), 0.3);
+	border-radius: var(--radius-s);
+}
+
+.local-llm-diff-hunk {
+	margin: var(--size-4-1) 0;
+}
+
+.local-llm-diff-hunk-bar {
+	display: flex;
+	align-items: center;
+	gap: var(--size-4-2);
+	padding: var(--size-4-1) var(--size-4-2);
+	font-family: var(--font-interface);
+	color: var(--text-muted);
+	border-top: 1px solid var(--background-modifier-border);
+}
+
+.local-llm-diff-hunk-name {
+	font-weight: var(--font-semibold);
+}
+
+.local-llm-diff-hunk-status {
+	flex: 1;
+}
+
+.local-llm-diff-hunk-bar button {
+	font-size: var(--font-ui-smaller);
+	padding: var(--size-2-1) var(--size-4-2);
+	height: auto;
+}
+
+/* A rejected change keeps the old lines, so show them as plain text and strike the new ones. */
+.local-llm-diff-hunk.is-rejected .local-llm-diff-line.is-removed {
+	background: transparent;
+}
+
+.local-llm-diff-hunk.is-rejected .local-llm-diff-line.is-removed .local-llm-diff-sign {
+	visibility: hidden;
+}
+
+.local-llm-diff-hunk.is-rejected .local-llm-diff-line.is-removed .local-llm-diff-word {
+	background: transparent;
+}
+
+.local-llm-diff-hunk.is-rejected .local-llm-diff-line.is-added {
+	background: transparent;
+	color: var(--text-faint);
+	text-decoration: line-through;
+}
+
+.local-llm-diff-hunk.is-rejected .local-llm-diff-line.is-added .local-llm-diff-word {
+	background: transparent;
+}
+
+.local-llm-diff-fold {
+	padding: 0 var(--size-4-2) 0 calc(var(--size-4-2) + 1.5em);
+	color: var(--text-faint);
+	font-style: italic;
 }
 
 /* Saved chats list (History button) */
@@ -1472,4 +1628,150 @@
 
 .local-llm-context-notice.local-llm-hidden {
 	display: none;
+}
+
+/* First-run setup wizard */
+.local-llm-setup-modal {
+	max-width: 560px;
+}
+
+.local-llm-setup-steps {
+	display: flex;
+	gap: 16px;
+	font-size: var(--font-ui-smaller);
+	color: var(--text-faint);
+	border-bottom: 1px solid var(--background-modifier-border);
+	padding-bottom: 8px;
+	margin-bottom: 12px;
+}
+
+.local-llm-setup-step.is-done {
+	color: var(--text-muted);
+}
+
+.local-llm-setup-step.is-current {
+	color: var(--text-accent);
+	font-weight: var(--font-semibold);
+}
+
+.local-llm-setup-heading {
+	margin: 0 0 8px;
+	font-size: var(--font-ui-medium);
+	font-weight: var(--font-semibold);
+}
+
+.local-llm-setup-body p {
+	margin: 8px 0;
+}
+
+.local-llm-setup-note {
+	color: var(--text-muted);
+	font-size: var(--font-ui-small);
+}
+
+.local-llm-setup-warning {
+	color: var(--text-warning);
+	font-size: var(--font-ui-small);
+}
+
+.local-llm-setup-servers {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	margin: 12px 0;
+}
+
+.local-llm-setup-server {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 8px 12px;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-m);
+}
+
+.local-llm-setup-server.is-selectable {
+	cursor: pointer;
+}
+
+.local-llm-setup-server.is-selectable:hover {
+	background-color: var(--background-modifier-hover);
+}
+
+.local-llm-setup-server.is-selected {
+	border-color: var(--interactive-accent);
+	background-color: var(--background-modifier-active-hover);
+}
+
+.local-llm-setup-server-name {
+	font-weight: var(--font-semibold);
+}
+
+.local-llm-setup-server-state {
+	font-size: var(--font-ui-small);
+	color: var(--text-muted);
+}
+
+.local-llm-setup-server.is-running .local-llm-setup-server-state {
+	color: var(--text-success);
+}
+
+.local-llm-setup-server.is-not-found {
+	opacity: 0.6;
+}
+
+.local-llm-setup-install {
+	margin: 4px 0;
+	padding-left: 20px;
+	font-size: var(--font-ui-small);
+}
+
+.local-llm-setup-install li {
+	margin: 4px 0;
+}
+
+.local-llm-setup-model {
+	position: relative;
+	overflow: hidden;
+}
+
+.local-llm-setup-model select {
+	width: 100%;
+	max-width: 100%;
+}
+
+.local-llm-setup-question {
+	font-style: italic;
+	color: var(--text-muted);
+}
+
+.local-llm-setup-answer {
+	margin: 8px 0;
+	padding: 8px 12px;
+	border-left: 3px solid var(--interactive-accent);
+	background-color: var(--background-secondary);
+	border-radius: var(--radius-s);
+}
+
+.local-llm-setup-spinner {
+	width: 20px;
+	height: 20px;
+	margin: 12px auto;
+	border: 2px solid var(--background-modifier-border);
+	border-top-color: var(--interactive-accent);
+	border-radius: 50%;
+	animation: local-llm-setup-spin 0.8s linear infinite;
+}
+
+@keyframes local-llm-setup-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.local-llm-setup-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 16px;
 }

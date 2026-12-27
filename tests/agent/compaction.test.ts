@@ -195,6 +195,14 @@ describe('contextWarning', () => {
 		expect(contextWarning(status({ contextWindow: 4096, contextKnown: false }), 'lmstudio')).toBeNull();
 	});
 
+	it('names no size when the server gave none', () => {
+		const unknown = { contextWindow: 0, contextKnown: false };
+		expect(contextWarning(status({ ...unknown, fullness: 0.9 }), 'jan')).toBeNull();
+		const w = contextWarning(status({ ...unknown, trimmed: true }), 'jan');
+		expect(w?.level).toBe('error');
+		expect(w?.text).not.toMatch(/\d/);
+	});
+
 	it('notes when older messages were summarized', () => {
 		expect(contextWarning(status({ compacted: true }))).toMatchObject({ level: 'info', offerNewChat: false });
 	});

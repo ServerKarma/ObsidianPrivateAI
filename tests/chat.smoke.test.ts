@@ -29,8 +29,7 @@ function createPluginStub() {
       apiEndpoint: 'http://localhost:1234/v1/chat/completions',
       apiKey: '',
       systemPrompt: 'Be concise',
-      model: undefined,
-      contextNotesVisible: false
+      model: undefined
     },
     agentRuntime: { workspaceContext: () => '[Obsidian workspace]\nActive note: (none)' },
     createChatAgent: () => agentMock,

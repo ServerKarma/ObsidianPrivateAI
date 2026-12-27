@@ -17,6 +17,10 @@ export type Reply = ({ toolCalls: Array<{ name: string; args: object }> } | { te
 export interface FakeServer {
     url: string;
     requests: any[];
+    /** Requests refused because they were longer than contextLimit. */
+    refused: number;
+    /** Changes contextLimit, as loading the model again with another context would. */
+    setContextLimit(tokens: number): void;
     /** Ollama only: marks a model as loaded with this context length (/api/ps). */
     load(name: string, contextLength: number): void;
     close(): Promise<void>;
@@ -27,6 +31,8 @@ export interface FakeOptions {
     port?: number;
     /** Ollama models: name, size and capabilities, as /api/tags + /api/show report them. */
     ollamaModels?: Array<{ name: string; size: number; capabilities: string[] }>;
+    /** Refuse longer requests with llama.cpp's error, as Jan does. The limit is never reported. */
+    contextLimit?: number;
     /** Delay before a reply and between streamed words, so it reads like a real model. */
     delayMs?: number;
 }
@@ -36,6 +42,8 @@ export async function startFake(respond: (body: any) => Reply, options: FakeOpti
     const models = options.ollamaModels ?? [];
     const running = new Map<string, number>();
     const requests: any[] = [];
+    let contextLimit = options.contextLimit ?? Infinity;
+    let refused = 0;
     let n = 0;
     const pause = () => new Promise((r) => setTimeout(r, options.delayMs ?? 0));
     const server = http.createServer((req, res) => {
@@ -64,6 +72,12 @@ export async function startFake(respond: (body: any) => Reply, options: FakeOpti
             }
             if (!p.endsWith("/chat/completions")) return json(404, { error: "not found" });
             requests.push(body);
+            // About 3 characters a token, counting the tool list too.
+            const tokens = Math.ceil(raw.length / 3);
+            if (tokens >= contextLimit) {
+                refused++;
+                return json(400, { error: { code: 400, message: `request (${tokens} tokens) exceeds the available context size (${contextLimit} tokens), try increasing it`, type: "exceed_context_size_error" } });
+            }
             const reply = respond(body);
             const base = { id: "chatcmpl-demo", object: "chat.completion.chunk", created: 0, model: body.model ?? "mock-model" };
             if (!body.stream) {
@@ -97,6 +111,8 @@ export async function startFake(respond: (body: any) => Reply, options: FakeOpti
     return {
         url: `http://127.0.0.1:${port}/v1/chat/completions`,
         requests,
+        get refused() { return refused; },
+        setContextLimit: (tokens) => { contextLimit = tokens; },
         load: (name, ctx) => running.set(name, ctx),
         close: () => new Promise((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }),
     };

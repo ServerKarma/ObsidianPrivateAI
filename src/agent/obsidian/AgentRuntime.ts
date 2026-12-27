@@ -4,6 +4,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { AgentTool } from '@earendil-works/pi-agent-core';
 import { ObsidianVaultAdapter } from './ObsidianVaultAdapter';
 import { ImageProcessResult, ImageTextCache, ImageTextSource } from './ImageTextCache';
+import { PdfTextCache } from './PdfTextCache';
 import { VaultSearch } from '../search/VaultSearch';
 import { createVaultTools, describeWorkspace, VaultToolDefinition } from '../tools/vaultTools';
 import { createChatTools, PastChatSource } from '../tools/chatTools';
@@ -11,7 +12,7 @@ import { askToEnableChanges, createModalConfirm } from './ConfirmChangeModal';
 import { createVaultMcpServer } from '../mcp/vaultMcpServer';
 import { connectInProcess } from '../mcp/inProcessClient';
 import { loadMcpTools } from '../pi/mcpTools';
-import { isImage } from '../vault/VaultPort';
+import { isImage, isPdf } from '../vault/VaultPort';
 
 export interface AgentRuntimeSettings {
 	excludedFolders: string[];
@@ -42,6 +43,7 @@ export class AgentRuntime {
 	readonly vault: ObsidianVaultAdapter;
 	readonly search: VaultSearch;
 	readonly imageCache: ImageTextCache;
+	readonly pdfCache: PdfTextCache;
 	readonly tools: VaultToolDefinition[];
 	private client: Client | null = null;
 
@@ -49,8 +51,9 @@ export class AgentRuntime {
 		const { app, pluginDir, settings } = options;
 		this.vault = new ObsidianVaultAdapter(app);
 		this.imageCache = new ImageTextCache(app, `${pluginDir}/image-text-cache.json`);
+		this.pdfCache = new PdfTextCache(app, `${pluginDir}/pdf-text-cache.json`);
 		this.search = new VaultSearch(this.vault, () => settings(), this.imageCache,
-			() => new Promise<void>((resolve) => window.setTimeout(resolve, 0)));
+			() => new Promise<void>((resolve) => window.setTimeout(resolve, 0)), this.pdfCache);
 		// Every create/edit/move/delete asks the user in Obsidian first.
 		this.tools = [
 			...createVaultTools({ vault: this.vault, search: this.search, confirm: createModalConfirm(app, () => 'Private Local AI') }),
@@ -60,6 +63,7 @@ export class AgentRuntime {
 
 	async init(): Promise<void> {
 		await this.imageCache.load();
+		await this.pdfCache.load();
 	}
 
 	/** A new MCP server instance over the shared vault tools. */
@@ -103,8 +107,11 @@ export class AgentRuntime {
 		return `[Obsidian workspace]\n${describeWorkspace(this.vault, this.search)}`;
 	}
 
-	warmIndex(): Promise<void> {
-		return this.search.refresh();
+	/** Brings search up to date; the first run also reads the text of every PDF not read before. */
+	async warmIndex(): Promise<void> {
+		const pdfs = this.options.app.vault.getFiles().filter((f) => isPdf(f) && this.search.isVisible(f.path));
+		this.pdfCache.prune(new Set(pdfs.map((f) => f.path)));
+		await this.search.refresh();
 	}
 
 	private visibleImages(): TFile[] {
@@ -133,5 +140,6 @@ export class AgentRuntime {
 		await this.client?.close();
 		this.client = null;
 		await this.imageCache.save().catch(() => undefined);
+		await this.pdfCache.save().catch(() => undefined);
 	}
 }

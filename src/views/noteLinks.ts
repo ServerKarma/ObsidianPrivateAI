@@ -1,5 +1,6 @@
 import { normalizePath } from 'obsidian';
 import type { App, PaneType, TFile } from 'obsidian';
+import { vaultPathOrNull } from '../agent/vault/VaultPort';
 
 /**
  * Note links in chat answers. MarkdownRenderer draws [[wikilinks]] and [text](note.md) as
@@ -33,10 +34,13 @@ export function linkTextOf(link: HTMLAnchorElement): string | null {
 export function resolveNoteLink(app: App, linkText: string): TFile | null {
 	const hash = linkText.indexOf('#');
 	const linkPath = (hash === -1 ? linkText : linkText.slice(0, hash)).trim();
-	if (!linkPath) return null;
-	return app.metadataCache.getFirstLinkpathDest(linkPath, '')
-		?? app.vault.getFileByPath(normalizePath(linkPath))
-		?? null;
+	const vaultPath = vaultPathOrNull(linkPath);
+	if (!vaultPath) return null;
+	const file = app.metadataCache.getFirstLinkpathDest(vaultPath, '')
+		?? app.vault.getFileByPath(normalizePath(vaultPath));
+	// Obsidian's vault lookup can resolve file: paths outside the vault. Check both
+	// the model-supplied link and the resolved file before opening either one.
+	return file && vaultPathOrNull(file.path) === file.path ? file : null;
 }
 
 /**

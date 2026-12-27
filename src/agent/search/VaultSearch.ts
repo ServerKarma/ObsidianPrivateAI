@@ -1,5 +1,6 @@
 import { BM25Index, BM25Hit } from './BM25Index';
-import { VaultPort, VaultFileInfo, isMarkdown, isImage } from '../vault/VaultPort';
+import { VaultPort, VaultFileInfo, isCanvas, isImage, isMarkdown, isPdf } from '../vault/VaultPort';
+import { canvasToText } from './canvasText';
 import { ExclusionRules, isExcluded } from '../vault/exclusions';
 import { extractTags, hasAllTags } from './tags';
 import { unsafeRegexReason } from './safeRegex';
@@ -10,6 +11,13 @@ import { Pause, uiYielder } from './yieldToUi';
 export interface ExtraTextProvider {
 	getText(file: VaultFileInfo): string | undefined;
 }
+
+/** Reads the text out of PDFs, on this device. Undefined when a PDF has no text or can't be read. */
+export interface PdfTextProvider {
+	getText(file: VaultFileInfo): Promise<string | undefined>;
+}
+
+export type DocumentKind = 'note' | 'image' | 'canvas' | 'pdf';
 
 export interface GrepOptions {
 	regex?: boolean;
@@ -28,7 +36,7 @@ export interface GrepMatch {
 }
 
 export interface SearchHit extends BM25Hit {
-	kind: 'note' | 'image';
+	kind: DocumentKind;
 }
 
 const MAX_GREP_LINE = 300;
@@ -40,7 +48,7 @@ const MAX_GREP_LINE = 300;
  */
 export class VaultSearch {
 	private index = new BM25Index();
-	private kinds = new Map<string, 'note' | 'image'>();
+	private kinds = new Map<string, DocumentKind>();
 	/** Tags of each indexed note, refreshed together with the index. */
 	private tags = new Map<string, string[]>();
 	private refreshing: Promise<void> | null = null;
@@ -51,6 +59,8 @@ export class VaultSearch {
 		private readonly extraText?: ExtraTextProvider,
 		/** Lets the interface run during long scans; see uiYielder. */
 		private readonly pause?: Pause,
+		/** Without one, PDFs are left out of search. */
+		private readonly pdfText?: PdfTextProvider,
 	) {}
 
 	isVisible(path: string): boolean {
@@ -60,6 +70,27 @@ export class VaultSearch {
 	/** Markdown notes the agent may see. */
 	notes(): VaultFileInfo[] {
 		return this.vault.listFiles().filter((f) => isMarkdown(f) && this.isVisible(f.path));
+	}
+
+	/** Notes, canvases and (when they can be read) PDFs the agent may see: everything read_note and grep_notes read. */
+	documents(): VaultFileInfo[] {
+		return this.vault.listFiles().filter((f) => this.isReadable(f) && this.isVisible(f.path));
+	}
+
+	/** True for the file types the agent can read as text. */
+	isReadable(file: VaultFileInfo): boolean {
+		return isMarkdown(file) || isCanvas(file) || (!!this.pdfText && isPdf(file));
+	}
+
+	/**
+	 * The text of a note, canvas or PDF as the agent sees it: a note as written, a canvas as the words on
+	 * its cards (not its JSON), a PDF as the text read out of its pages.
+	 */
+	async documentText(file: VaultFileInfo): Promise<string> {
+		if (isMarkdown(file)) return this.vault.read(file.path);
+		if (isCanvas(file)) return canvasToText(await this.vault.read(file.path));
+		if (isPdf(file) && this.pdfText) return (await this.pdfText.getText(file)) ?? '';
+		throw new Error(`${file.path} is not a note, canvas or PDF`);
 	}
 
 	get indexedCount(): number {
@@ -90,6 +121,17 @@ export class VaultSearch {
 					this.index.upsert({ path: file.path, title: file.basename, body, mtime: file.mtime });
 					this.kinds.set(file.path, 'note');
 					this.tags.set(file.path, extractTags(body));
+				} catch {
+					// Unreadable file: leave it out of the index.
+				}
+			} else if (isCanvas(file) || (this.pdfText && isPdf(file))) {
+				seen.add(file.path);
+				if (this.index.mtimeOf(file.path) === file.mtime) continue;
+				try {
+					const body = await this.documentText(file);
+					// Indexed even without text, so the file can still be found by its name.
+					this.index.upsert({ path: file.path, title: file.basename, body, mtime: file.mtime });
+					this.kinds.set(file.path, isCanvas(file) ? 'canvas' : 'pdf');
 				} catch {
 					// Unreadable file: leave it out of the index.
 				}
@@ -170,7 +212,7 @@ export class VaultSearch {
 		}
 		const prefix = opts.pathPrefix ? opts.pathPrefix.replace(/^\/+|\/+$/g, '') + '/' : '';
 		const matches: GrepMatch[] = [];
-		const files = (opts.tags && opts.tags.length > 0 ? await this.notesWithTags(opts.tags) : this.notes())
+		const files = (opts.tags && opts.tags.length > 0 ? await this.notesWithTags(opts.tags) : this.documents())
 			.filter((f) => !prefix || f.path.startsWith(prefix))
 			.sort((a, b) => b.mtime - a.mtime);
 		const tick = uiYielder(this.pause);
@@ -178,7 +220,7 @@ export class VaultSearch {
 			await tick();
 			let content: string;
 			try {
-				content = await this.vault.read(file.path);
+				content = await this.documentText(file);
 			} catch {
 				continue;
 			}

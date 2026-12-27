@@ -62,6 +62,19 @@ export function isImage(file: { extension: string }): boolean {
 	return IMAGE_EXTENSIONS.has(file.extension.toLowerCase());
 }
 
+export function isCanvas(file: { extension: string }): boolean {
+	return file.extension.toLowerCase() === 'canvas';
+}
+
+export function isPdf(file: { extension: string }): boolean {
+	return file.extension.toLowerCase() === 'pdf';
+}
+
+/** Files the agent reads as text: notes, canvases and PDFs. */
+export function isDocument(file: { extension: string }): boolean {
+	return isMarkdown(file) || isCanvas(file) || isPdf(file);
+}
+
 /**
  * Normalises a model-supplied path to a vault-relative path and rejects
  * anything that tries to leave the vault or touch config folders.

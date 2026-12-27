@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { createVaultTools, ChangeRequest, DECLINED_MESSAGE } from '../../src/agent/tools/vaultTools';
+import { createVaultTools, ChangeDecision, ChangeRequest, DECLINED_MESSAGE } from '../../src/agent/tools/vaultTools';
 import { createVaultMcpServer } from '../../src/agent/mcp/vaultMcpServer';
 import { connectInProcess } from '../../src/agent/mcp/inProcessClient';
 import { VaultSearch } from '../../src/agent/search/VaultSearch';
@@ -21,7 +21,7 @@ afterEach(async () => {
 	client = null;
 });
 
-async function setup(allowWrites = true, answer: boolean | (() => Promise<boolean>) = true, enableAnswer?: boolean) {
+async function setup(allowWrites = true, answer: ChangeDecision | (() => Promise<ChangeDecision>) = true, enableAnswer?: boolean) {
 	const vault = new InMemoryVault(FIXTURE);
 	const search = new VaultSearch(vault, () => ({ excludedFolders: ['Private'] }));
 	const asked: ChangeRequest[] = [];
@@ -233,6 +233,59 @@ describe('built-in MCP server', () => {
 		await call('search_notes', { query: 'water' });
 		await call('read_note', { path: 'Recipes/Sourdough.md' });
 		expect(asked).toEqual([]);
+	});
+
+	it('sends the touched lines and nearby context so the dialog can show a diff', async () => {
+		const { call, asked } = await setup();
+		await call('edit_note', { path: 'Home/Water Heater Replacement.md', old_text: '50 gallon', new_text: '80 gallon' });
+		expect(asked[0].lines).toEqual({
+			before: 'Replaced the 50 gallon water heater on 2024-03-15.',
+			after: 'Replaced the 80 gallon water heater on 2024-03-15.',
+			above: ['# Water Heater Replacement', ''],
+			below: ['Cost: $1,850 installed.'],
+		});
+		await call('append_to_note', { path: 'Recipes/Sourdough.md', content: 'Bake at 250C.' });
+		expect(asked[1].lines).toEqual({ before: '', after: 'Bake at 250C.', above: ['# Sourdough', '', '500g flour, 350g water.'], below: [] });
+	});
+
+	it('applies only the changes the user accepted, and tells the model what was left out', async () => {
+		const { vault, call } = await setup(true, { accepted: [0, 2] });
+		vault.set('Lists/Groceries.md', '# Groceries\n- milk\n- eggs\n- bread\nkeep this');
+		const r = await call('edit_note', {
+			path: 'Lists/Groceries.md',
+			old_text: 'Groceries\n- milk\n- eggs\n- bread',
+			new_text: 'Shopping list\n- milk\n- bread\n- butter',
+		});
+		expect(r.isError).toBe(false);
+		// Change 1 (the heading) and 3 (butter) are in; change 2 (dropping eggs) is not.
+		expect(await vault.read('Lists/Groceries.md')).toBe('# Shopping list\n- milk\n- eggs\n- bread\n- butter\nkeep this');
+		expect(r.text).toContain('accepted only 2 of 3 changes');
+		expect(r.text).toContain('change 2: kept "- eggs" (not deleted)');
+	});
+
+	it('treats accepting every change, or none, like Allow and Deny', async () => {
+		const all = await setup(true, { accepted: [0] });
+		expect((await all.call('edit_note', { path: 'Recipes/Sourdough.md', old_text: '500g', new_text: '1kg' })).text).toBe('Edited Recipes/Sourdough.md.');
+		expect(await all.vault.read('Recipes/Sourdough.md')).toBe('# Sourdough\n\n1kg flour, 350g water.');
+
+		const none = await setup(true, { accepted: [] });
+		const r = await none.call('edit_note', { path: 'Recipes/Sourdough.md', old_text: '500g', new_text: '1kg' });
+		expect(r).toEqual({ isError: true, text: DECLINED_MESSAGE });
+		expect(await none.vault.read('Recipes/Sourdough.md')).toBe('# Sourdough\n\n500g flour, 350g water.');
+	});
+
+	it('changes nothing when a partly accepted edit finds its lines changed meanwhile', async () => {
+		let vaultRef: InMemoryVault | null = null;
+		const { vault, call } = await setup(true, async () => {
+			vaultRef!.set('Lists/Groceries.md', '# Groceries\n- milk\n- eggs\n- bread (wholemeal)');
+			return { accepted: [0] };
+		});
+		vaultRef = vault;
+		vault.set('Lists/Groceries.md', '# Groceries\n- milk\n- eggs\n- bread');
+		const r = await call('edit_note', { path: 'Lists/Groceries.md', old_text: 'Groceries\n- milk\n- eggs\n- b', new_text: 'Shopping\n- milk\n- b' });
+		expect(r.isError).toBe(true);
+		expect(r.text).toContain('changed while the user was reviewing');
+		expect(await vault.read('Lists/Groceries.md')).toBe('# Groceries\n- milk\n- eggs\n- bread (wholemeal)');
 	});
 
 	it('re-checks the note after approval in case it changed meanwhile', async () => {

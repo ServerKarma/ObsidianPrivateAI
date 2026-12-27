@@ -16,6 +16,7 @@ import { CHAT_RETENTION_CHOICES, ChatHistory, chatHistoryDir, legacyChatDirs } f
 import '../styles.css';
 import manifest from '../manifest.json';
 import { ReviewModal, ReviewModalChoice } from './views/ReviewModal';
+import { SetupWizardModal, WizardChoice } from './views/SetupWizardModal';
 import { GITHUB_REPO_URL, REVIEW_MODAL_DELAY_MS, REVIEW_PAGE_URL, shouldShowReviewPrompt } from './services/reviewPrompt';
 
 export const CHAT_VIEW_TYPE = 'local-llm-chat-view';
@@ -45,8 +46,6 @@ export interface LocalLLMSettings {
 	saveChatHistory: boolean;
 	// Days to keep saved chats; 0 keeps them indefinitely
 	chatRetentionDays: number;
-	// Context notes visibility setting
-	contextNotesVisible: boolean;
 	// Review prompt tracking
 	usageTimeMs: number;
 	lastUsageStartTimestamp: number | null;
@@ -54,6 +53,8 @@ export interface LocalLLMSettings {
 	reviewLinkClicked: boolean;
 	successfulChats: number;
 	successfulChatsAtLastReviewPrompt: number;
+	/** The setup wizard opens by itself once, on the first start after install. */
+	setupWizardShown: boolean;
 }
 
 /** The pre-agent default prompt; replaced with an empty preference on load. */
@@ -82,13 +83,13 @@ export const DEFAULT_SETTINGS: LocalLLMSettings = {
 	promptTemplatesFolder: 'Prompts',
 	saveChatHistory: true,
 	chatRetentionDays: 0,
-	contextNotesVisible: false,
 	usageTimeMs: 0,
 	lastUsageStartTimestamp: null,
 	lastReviewPromptTimestamp: null,
 	reviewLinkClicked: false,
 	successfulChats: 0,
-	successfulChatsAtLastReviewPrompt: 0
+	successfulChatsAtLastReviewPrompt: 0,
+	setupWizardShown: false
 };
 
 export default class LocalLLMPlugin extends Plugin {
@@ -103,6 +104,8 @@ export default class LocalLLMPlugin extends Plugin {
 	promptTemplates: PromptTemplateStore;
 	/** Templates saved in data.json by earlier builds of this feature, moved into notes on start. */
 	private legacyTemplates: PromptTemplate[] = [];
+	private setupWizard: SetupWizardModal | null = null;
+	private settingTab: LocalLLMSettingTab | null = null;
 
 	async onload() {
 		LoggingUtility.initialize();
@@ -169,6 +172,8 @@ export default class LocalLLMPlugin extends Plugin {
 		this.promptTemplates.watch((ref) => this.registerEvent(ref));
 
 		this.app.workspace.onLayoutReady(async () => {
+			// First start after install: help find the local server and a model.
+			if (!this.settings.setupWizardShown) this.openSetupWizard();
 			await this.migrateLegacyTemplates();
 			await this.promptTemplates.load();
 			await this.removeLegacyVectorStore();
@@ -200,6 +205,12 @@ export default class LocalLLMPlugin extends Plugin {
 		});
 
 		this.addCommand({
+			id: 'run-setup-wizard',
+			name: 'Set up local server and model',
+			callback: () => this.openSetupWizard()
+		});
+
+		this.addCommand({
 			id: 'process-images',
 			name: 'Read and describe images now',
 			callback: () => {
@@ -216,7 +227,43 @@ export default class LocalLLMPlugin extends Plugin {
 		this.registerNoteActions();
 
 		// Add settings tab
-		this.addSettingTab(new LocalLLMSettingTab(this.app, this));
+		this.settingTab = new LocalLLMSettingTab(this.app, this);
+		this.addSettingTab(this.settingTab);
+	}
+
+	/** Opens the setup wizard: finds a local server on this computer, picks a model and asks it a test question. */
+	openSetupWizard(): void {
+		if (this.setupWizard) return;
+		this.setupWizard = new SetupWizardModal(this.app, {
+			current: { serverType: this.settings.serverType, apiKey: this.settings.apiKey },
+			apply: (choice) => this.applySetup(choice),
+			openChat: () => void this.activateView(),
+			onClosed: () => {
+				this.setupWizard = null;
+				if (!this.settings.setupWizardShown) {
+					this.settings.setupWizardShown = true;
+					void this.saveSettings();
+				}
+			},
+		});
+		this.setupWizard.open();
+	}
+
+	/** Closes the setup wizard if it is open. */
+	closeSetupWizard(): void {
+		this.setupWizard?.close();
+	}
+
+	/** Saves the server and model picked in the setup wizard. */
+	private async applySetup(choice: WizardChoice): Promise<void> {
+		if (choice.serverType !== this.settings.serverType) this.settings.apiKey = undefined;
+		this.settings.serverType = choice.serverType;
+		this.settings.apiEndpoint = choice.apiEndpoint;
+		this.settings.model = choice.model;
+		this.settings.setupWizardShown = true;
+		await this.saveSettings();
+		// The options page names the server in its descriptions; redraw it for the new one.
+		this.settingTab?.update();
 	}
 
 	/** Opens the window for adding and editing the "/" prompt templates. */
@@ -305,6 +352,11 @@ export default class LocalLLMPlugin extends Plugin {
 	async loadSettings() {
 		const data = await this.readSavedData();
 		let changed = false;
+		if (Object.keys(data).length > 0 && data.setupWizardShown === undefined) {
+			// Installed before the wizard existed and already set up: don't pop it up.
+			data.setupWizardShown = true;
+			changed = true;
+		}
 		for (const key of REMOVED_SETTINGS) {
 			if (key in data) {
 				delete data[key];
@@ -666,6 +718,16 @@ class LocalLLMSettingTab extends PluginSettingTab {
 			{
 				type: 'group',
 				items: [
+					{
+						name: 'Setup wizard',
+						desc: 'Find the local AI server running on this computer, choose a model that suits it, and try a test question.',
+						aliases: ['first run', 'detect server'],
+						render: (setting) => {
+							setting.addButton(button => button
+								.setButtonText('Run setup')
+								.onClick(() => this.plugin.openSetupWizard()));
+						},
+					},
 					{
 						name: 'Local server',
 						desc: 'The app that runs the AI model on this computer. Private Local AI only talks to the server at the endpoint below.',
