@@ -1,6 +1,7 @@
 import { setIcon } from 'obsidian';
 import type { App } from 'obsidian';
 import { linkTextOf, resolveNoteLink } from './noteLinks';
+import { vaultPathOrNull } from '../agent/vault/VaultPort';
 
 /**
  * The "Sources" row under a chat answer: the notes the answer drew on, as links. That is
@@ -59,7 +60,9 @@ export function renderAnswerSources(parent: HTMLElement, app: App, sources: Answ
 	const list = row.createDiv({ cls: 'local-llm-sources-list' });
 
 	sources.forEach((note, index) => {
-		const exists = app.vault.getFileByPath(note.path) !== null;
+		const path = vaultPathOrNull(note.path);
+		const file = path ? app.vault.getFileByPath(path) : null;
+		const exists = !!file && file.path === path;
 		const chip = exists
 			? list.createEl('a', {
 				cls: 'internal-link local-llm-source',

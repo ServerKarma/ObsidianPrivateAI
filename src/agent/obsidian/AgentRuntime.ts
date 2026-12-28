@@ -12,7 +12,7 @@ import { askToEnableChanges, createModalConfirm } from './ConfirmChangeModal';
 import { createVaultMcpServer } from '../mcp/vaultMcpServer';
 import { connectInProcess } from '../mcp/inProcessClient';
 import { loadMcpTools } from '../pi/mcpTools';
-import { isImage, isPdf } from '../vault/VaultPort';
+import { isImage, isPdf, vaultPathOrNull } from '../vault/VaultPort';
 
 export interface AgentRuntimeSettings {
 	excludedFolders: string[];
@@ -109,13 +109,13 @@ export class AgentRuntime {
 
 	/** Brings search up to date; the first run also reads the text of every PDF not read before. */
 	async warmIndex(): Promise<void> {
-		const pdfs = this.options.app.vault.getFiles().filter((f) => isPdf(f) && this.search.isVisible(f.path));
+		const pdfs = this.options.app.vault.getFiles().filter((f) => isPdf(f) && vaultPathOrNull(f.path) === f.path && this.search.isVisible(f.path));
 		this.pdfCache.prune(new Set(pdfs.map((f) => f.path)));
 		await this.search.refresh();
 	}
 
 	private visibleImages(): TFile[] {
-		const images = this.options.app.vault.getFiles().filter((f) => isImage(f) && this.search.isVisible(f.path));
+		const images = this.options.app.vault.getFiles().filter((f) => isImage(f) && vaultPathOrNull(f.path) === f.path && this.search.isVisible(f.path));
 		this.imageCache.prune(new Set(images.map((f) => f.path)));
 		return images;
 	}

@@ -214,4 +214,14 @@ describe('PdfTextCache', () => {
 		expect(await cache.getText(info)).toBeUndefined();
 		expect(readBinary).toHaveBeenCalledTimes(1);
 	});
+
+	it('never resolves an outside-vault PDF path through Obsidian', async () => {
+		const { app, info, readBinary } = setup([['private text']]);
+		const lookup = vi.spyOn(app.vault, 'getFileByPath');
+		const cache = new PdfTextCache(app as any, 'plugin/pdf-text-cache.json');
+		expect(await cache.getText({ ...info, path: 'file:/Users/someone/private.pdf' })).toBeUndefined();
+		expect(await cache.getText({ ...info, path: '../private.pdf' })).toBeUndefined();
+		expect(lookup).not.toHaveBeenCalled();
+		expect(readBinary).not.toHaveBeenCalled();
+	});
 });

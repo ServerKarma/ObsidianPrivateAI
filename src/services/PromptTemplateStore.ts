@@ -66,6 +66,13 @@ export class PromptTemplateStore implements TemplateStore {
 		}, 150);
 	}
 
+	/** Resolve only a template note from the configured vault folder. */
+	private templateFile(path: string | undefined): TFile | null {
+		if (!path || !isTemplatePath(path, this.folder)) return null;
+		const file = this.app.vault.getFileByPath(path);
+		return file instanceof TFile && file.path === path && isTemplatePath(file.path, this.folder) ? file : null;
+	}
+
 	/** Reads every template note. Objects already in the list are updated in place. */
 	async load(): Promise<void> {
 		const folder = this.folder;
@@ -100,9 +107,10 @@ export class PromptTemplateStore implements TemplateStore {
 		if (!this.list.includes(template)) this.list.push(template);
 		const name = template.name.trim();
 		if (!name) return null; // Saved once it has a name.
+		if (name === '.' || name === '..' || /[\\/]/.test(name)) return 'Template names cannot contain a path.';
 		const target = normalizePath(`${this.folder}/${name}.md`);
 		const vault = this.app.vault;
-		let file = template.path ? vault.getFileByPath(template.path) : null;
+		let file = this.templateFile(template.path);
 
 		if (!file || file.path !== target) {
 			const taken = vault.getAbstractFileByPath(target);
@@ -125,12 +133,12 @@ export class PromptTemplateStore implements TemplateStore {
 	async remove(template: PromptTemplate): Promise<void> {
 		const index = this.list.indexOf(template);
 		if (index >= 0) this.list.splice(index, 1);
-		const file = template.path ? this.app.vault.getFileByPath(template.path) : null;
+		const file = this.templateFile(template.path);
 		if (file) await this.app.fileManager.trashFile(file);
 	}
 
 	async open(template: PromptTemplate): Promise<void> {
-		const file = template.path ? this.app.vault.getFileByPath(template.path) : null;
+		const file = this.templateFile(template.path);
 		if (file instanceof TFile) await this.app.workspace.getLeaf('tab').openFile(file);
 	}
 
