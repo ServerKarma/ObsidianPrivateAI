@@ -1,6 +1,7 @@
 import { ItemView, WorkspaceLeaf, MarkdownRenderer, Notice, TFile, Keymap, setIcon } from 'obsidian';
 import { internalLinkFromEvent, linkTextOf, openNoteLink } from './noteLinks';
-import { answerSources, citedNotes, renderAnswerSources } from './answerSources';
+import { answerSources, citationSources, citedNotes, renderAnswerSources } from './answerSources';
+import { stripCitationLinks } from './citationLinks';
 import { PromptTemplatePicker } from './PromptTemplatePicker';
 import { LLMService, createLLMService, ServerStatus } from '../services/LLMService';
 import { setupInstructions, welcomeNoModelsMessage } from '../services/modelGuidance';
@@ -754,9 +755,11 @@ export class ChatView extends ItemView {
 		}
 
 		responseEl.empty();
+		// A finished answer is shown without links that only cite a source: the Sources row
+		// under it lists those notes. While streaming the text is shown as it comes.
 		await MarkdownRenderer.render(
 			this.app,
-			message.content,
+			message.isStreaming ? message.content : stripCitationLinks(message.content).text,
 			responseEl,
 			'',
 			this
@@ -1105,7 +1108,10 @@ export class ChatView extends ItemView {
 		// The notes the answer drew on, as links under it.
 		if (message.role === 'assistant' && !message.isStreaming) {
 			const responseEl = contentEl.querySelector<HTMLElement>('.local-llm-assistant-response');
-			const cited = responseEl ? citedNotes(this.app, responseEl) : [];
+			const cited = [
+				...(responseEl ? citedNotes(this.app, responseEl) : []),
+				...citationSources(this.app, stripCitationLinks(message.content).removed),
+			];
 			renderAnswerSources(messageEl, this.app, answerSources(message.usedNotes, cited));
 		}
 
