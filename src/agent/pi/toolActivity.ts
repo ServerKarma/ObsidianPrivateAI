@@ -1,9 +1,21 @@
 /** Short, human-readable lines for tool activity shown in the chat's thinking panel. */
 
+import { ResearchEvent, researchQuestions } from './researchAgents';
+
 function arg(args: unknown, key: string): string {
 	const v = (args as Record<string, unknown> | undefined)?.[key];
 	if (typeof v !== 'string') return '';
 	return v.length > 80 ? v.slice(0, 79) + '…' : v;
+}
+
+/** A line about what one research agent is doing, for the same panel. */
+export function describeResearch(event: ResearchEvent): string {
+	const who = `Agent ${event.agent}`;
+	if (event.phase === 'start') return `🔎 ${who}: ${event.question}`;
+	if (event.phase === 'step') return `${who} · ${describeToolCall(event.tool, event.args)}`;
+	if (!event.ok) return `⚠️ ${who} came back without a report`;
+	const n = event.notesRead;
+	return `✅ ${who} is back: read ${n} note${n === 1 ? '' : 's'}`;
 }
 
 export function describeToolCall(name: string, args: unknown): string {
@@ -25,6 +37,10 @@ export function describeToolCall(name: string, args: unknown): string {
 			return 'Checking which notes are open';
 		case 'read_note':
 			return `Reading ${arg(args, 'path')}`;
+		case 'research_vault': {
+			const n = researchQuestions(args).length;
+			return `Sending out ${n} research agent${n === 1 ? '' : 's'}`;
+		}
 		case 'create_note':
 			return `Creating ${arg(args, 'path')}`;
 		case 'edit_note':
@@ -55,6 +71,10 @@ export function summarizeToolResult(name: string, text: string, isError: boolean
 		return `${count} chat${count === 1 ? '' : 's'}`;
 	}
 	if (name === 'read_chat') return clip(firstLine.replace(/^# /, ''));
+	if (name === 'research_vault') {
+		const count = text.split('\n').filter((l) => /^## Report \d+: /.test(l)).length;
+		return `${count} report${count === 1 ? '' : 's'} added to the chat's context`;
+	}
 	if (name === 'list_tags') {
 		if (/^No notes/.test(firstLine)) return clip(firstLine);
 		const count = text.split('\n').filter((l) => /^#\S+ \(\d+ note/.test(l)).length;

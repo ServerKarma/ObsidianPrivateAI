@@ -10,7 +10,7 @@ import type { ServerType } from '../services/localServers';
 import { PiChatAgent, ChatAgentEvent, ContextStatus } from '../agent/pi/PiChatAgent';
 import { isCompacted } from '../agent/pi/compaction';
 import { contextWarning } from './contextWarning';
-import { describeToolCall, summarizeToolResult } from '../agent/pi/toolActivity';
+import { describeResearch, describeToolCall, summarizeToolResult } from '../agent/pi/toolActivity';
 import { LoggingUtility } from '../utils/LoggingUtility';
 import LocalLLMPlugin from '../main';
 import { CHAT_RETENTION_CHOICES, ChatSummary, SavedChat, SavedChatMessage, chatTitle, newChatId } from '../services/ChatHistory';
@@ -403,6 +403,12 @@ export class ChatView extends ItemView {
 							if (!event.isError) this.trackReadNote(pendingReads.get(event.id), notesRead);
 							pendingReads.delete(event.id);
 						}
+						break;
+					case 'research':
+						openThinking();
+						push(`${describeResearch(event)}\n`);
+						// The notes a report draws on count as read for the answer.
+						if (event.phase === 'end') for (const path of event.sources) this.trackReadNote({ path }, notesRead);
 						break;
 					case 'text':
 						closeThinking();
