@@ -17,6 +17,7 @@ import { CHAT_RETENTION_CHOICES, ChatSummary, SavedChat, SavedChatMessage, chatT
 import { generateChatTitle } from '../services/chatTitles';
 import { isNearBottom, SCROLL_UP_KEYS } from './scrollFollow';
 import { StreamRenderPacer } from './streamRender';
+import { thinkingSizeLabel } from './thinkingSize';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { vaultPathOrNull, withMarkdownExtension } from '../agent/vault/VaultPort';
 
@@ -923,7 +924,6 @@ export class ChatView extends ItemView {
 		}
 
 		const thinkingLines = this.getThinkingLines(blocks);
-		const totalCharacters = blocks.reduce((sum, block) => sum + block.length, 0);
 		const state = this.getOrCreateThinkingViewState(message);
 		const panel = this.getOrCreateThinkingPanelElements(contentEl, message.id);
 		const previousScrollTop = panel.previewEl.scrollTop;
@@ -933,7 +933,7 @@ export class ChatView extends ItemView {
 		}
 
 		panel.statusEl.textContent = isThinkingActive ? 'Thinking...' : 'Thought process';
-		panel.metaEl.textContent = `${totalCharacters.toLocaleString()} chars`;
+		panel.metaEl.textContent = thinkingSizeLabel(blocks);
 		this.setThinkingPanelExpanded(panel, state.expanded);
 
 		// Only lines that changed are drawn again: while an answer streams, that is the line being
