@@ -18,6 +18,8 @@ describe('vault paths from the model', () => {
 			'//file:/etc/passwd',
 			'\\file:\\\\attacker.example\\share\\x.md',
 			'./file:/etc/passwd',
+			'C:\\Users\\someone\\secret.md',
+			'https://example.com/secret.md',
 		]) {
 			expect(vaultPathOrNull(raw), raw).toBeNull();
 			expect(() => normalizeVaultPath(raw), raw).toThrow('Path must stay inside the vault');

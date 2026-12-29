@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { answerSources, citedNotes, renderAnswerSources, SOURCES_SHOWN } from '../src/views/answerSources';
 
 function fakeApp(paths: string[]) {
@@ -61,6 +61,14 @@ describe('sources under an answer', () => {
 		expect(row.querySelector('a')).toBeNull();
 		const chip = row.querySelector('.local-llm-source-missing')!;
 		expect(chip.getAttribute('aria-label')).toBe('Moved or deleted: Gone.md');
+	});
+
+	it('does not look up an outside-vault path from saved source data', () => {
+		const app = fakeApp(['file:/Users/someone/Documents/private.md']);
+		const lookup = vi.spyOn(app.vault, 'getFileByPath');
+		const row = renderAnswerSources(document.createElement('div'), app, [note('file:/Users/someone/Documents/private.md')])!;
+		expect(lookup).not.toHaveBeenCalled();
+		expect(row.querySelector('a')).toBeNull();
 	});
 
 	it(`folds sources past ${SOURCES_SHOWN} behind "+N more"`, () => {

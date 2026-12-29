@@ -473,7 +473,7 @@ export class ChatView extends ItemView {
 		if (!path) return;
 		for (const candidate of [path, withMarkdownExtension(path)]) {
 			const file = this.app.vault.getFileByPath(candidate);
-			if (file instanceof TFile) {
+			if (file instanceof TFile && vaultPathOrNull(file.path) === file.path) {
 				notesRead.set(file.path, { title: file.basename, path: file.path });
 				return;
 			}

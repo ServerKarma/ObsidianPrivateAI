@@ -1,5 +1,5 @@
 import { App, MarkdownView, TFile, normalizePath } from 'obsidian';
-import { VaultFileInfo, VaultPort, isOutsideVault } from '../vault/VaultPort';
+import { VaultFileInfo, VaultPort, isOutsideVault, vaultPathOrNull } from '../vault/VaultPort';
 
 function info(file: TFile): VaultFileInfo {
 	return { path: file.path, basename: file.basename, extension: file.extension, mtime: file.stat.mtime, size: file.stat.size };
@@ -17,8 +17,9 @@ export class ObsidianVaultAdapter implements VaultPort {
 		// Checked after normalizePath too: it drops leading slashes, so "/file:/x" becomes "file:/x".
 		if (isOutsideVault(path)) return null;
 		const normalized = normalizePath(path);
-		if (isOutsideVault(normalized)) return null;
-		return this.app.vault.getFileByPath(normalized);
+		if (vaultPathOrNull(path) !== normalized) return null;
+		const file = this.app.vault.getFileByPath(normalized);
+		return file?.path === normalized ? file : null;
 	}
 
 	private fileAt(path: string): TFile {
@@ -37,7 +38,9 @@ export class ObsidianVaultAdapter implements VaultPort {
 	}
 
 	listFiles(): VaultFileInfo[] {
-		return this.app.vault.getFiles().map(info);
+		return this.app.vault.getFiles()
+			.filter((file) => vaultPathOrNull(file.path) === file.path)
+			.map(info);
 	}
 
 	getFile(path: string): VaultFileInfo | null {
@@ -51,7 +54,7 @@ export class ObsidianVaultAdapter implements VaultPort {
 
 	async create(path: string, content: string): Promise<void> {
 		const p = normalizePath(path);
-		if (isOutsideVault(path) || isOutsideVault(p)) throw new Error(`Path must stay inside the vault: ${path}`);
+		if (vaultPathOrNull(path) !== p) throw new Error(`Path must stay inside the vault: ${path}`);
 		await this.ensureFolder(p);
 		await this.app.vault.create(p, content);
 	}
@@ -62,7 +65,7 @@ export class ObsidianVaultAdapter implements VaultPort {
 
 	async rename(from: string, to: string): Promise<void> {
 		const target = normalizePath(to);
-		if (isOutsideVault(to) || isOutsideVault(target)) throw new Error(`Path must stay inside the vault: ${to}`);
+		if (vaultPathOrNull(to) !== target) throw new Error(`Path must stay inside the vault: ${to}`);
 		await this.ensureFolder(target);
 		// fileManager (not vault) so Obsidian rewrites links to the note.
 		await this.app.fileManager.renameFile(this.fileAt(from), target);

@@ -9,7 +9,7 @@ import { guessServerType, isPresetEndpoint, isServerType, SERVER_CHOICES, Server
 import { remoteServerWarning } from './services/serverLocation';
 import { ImageTextExtractor } from './services/ImageTextExtractor';
 import { CleanupResult, removeLegacyEmbeddingFiles } from './services/LegacyEmbeddingCleanup';
-import { PromptTemplate, templateName, templatesFolder } from './views/promptTemplates';
+import { isSafeTemplatesFolder, PromptTemplate, templateName, templatesFolder } from './views/promptTemplates';
 import { PromptTemplateStore } from './services/PromptTemplateStore';
 import { PromptTemplatesModal } from './views/PromptTemplatesModal';
 import { CHAT_RETENTION_CHOICES, ChatHistory, chatHistoryDir, legacyChatDirs } from './services/ChatHistory';
@@ -379,6 +379,10 @@ export default class LocalLLMPlugin extends Plugin {
 		}
 		if (Array.isArray(data.promptTemplates) && data.promptTemplates.length === 0) {
 			delete data.promptTemplates;
+			changed = true;
+		}
+		if (data.promptTemplatesFolder !== undefined && !isSafeTemplatesFolder(data.promptTemplatesFolder)) {
+			data.promptTemplatesFolder = DEFAULT_SETTINGS.promptTemplatesFolder;
 			changed = true;
 		}
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, data);
@@ -916,6 +920,10 @@ class LocalLLMSettingTab extends PluginSettingTab {
 								.setPlaceholder('Prompts')
 								.setValue(settings.promptTemplatesFolder)
 								.onChange(async (value) => {
+									if (!isSafeTemplatesFolder(value)) {
+										new Notice('Templates folder must stay inside the vault.');
+										return;
+									}
 									settings.promptTemplatesFolder = value.trim();
 									await save();
 									if (this.templatesReload !== null) window.clearTimeout(this.templatesReload);

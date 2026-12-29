@@ -97,7 +97,7 @@ export function normalizeVaultPath(input: string): string {
 	}
 	const path = parts.join('/');
 	// "/file:/x" or "\\file:..." only becomes a "file:" path once leading slashes are dropped.
-	if (isOutsideVault(path)) throw new Error(`Path must stay inside the vault: ${input}`);
+	if (/^[a-z][a-z0-9+.-]*:/i.test(path)) throw new Error(`Path must stay inside the vault: ${input}`);
 	return path;
 }
 
