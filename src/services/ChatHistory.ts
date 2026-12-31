@@ -48,6 +48,8 @@ export interface SavedChatMessage {
 	timestamp: string;
 	usedNotes?: Array<{ title: string; path: string }>;
 	thinkingBlocks?: string[];
+	/** Estimated speed the model wrote this message at. */
+	tokensPerSecond?: number;
 }
 
 export interface SavedChat {
