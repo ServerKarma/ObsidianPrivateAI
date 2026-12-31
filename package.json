@@ -82,7 +82,7 @@
     "pac-proxy-agent": "^9.1.1",
     "get-uri": "^8.0.2",
     "basic-ftp": "^6.2.6",
-    "glob": "^14.0.6",
+    "glob": "^15.0.20",
     "minimatch": "^11.0.25",
     "readdir-glob": "^4.0.0",
     "cross-spawn": "^7.1.2",

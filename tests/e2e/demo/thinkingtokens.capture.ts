@@ -15,8 +15,9 @@ const THINKING = [
     "Three points are enough. More than that would make the plan feel like another chore.",
 ].join("\n");
 
+/** The size part of each thought process label, without the speed. */
 const sizes = () => browser.execute((chat) =>
-    Array.from(document.querySelectorAll(`${chat} .local-llm-thinking-meta`)).map((el) => el.textContent ?? ""), k.CHAT);
+    Array.from(document.querySelectorAll(`${chat} .local-llm-thinking-meta`)).map((el) => (el.textContent ?? "").split(" · ")[0]), k.CHAT);
 
 function reply(body: any) {
     if (question(body).includes(QUESTION)) {
