@@ -1,6 +1,6 @@
 {
   "name": "private-ai",
-  "version": "1.0.129",
+  "version": "1.0.133",
   "description": "Private, offline AI assistant and agent for your notes: a local ChatGPT alternative. Chat with your vault using your own local model (LLM) in LM Studio, Ollama, llama.cpp or Jan. Privacy first: your notes never leave your device.",
   "main": "main.js",
   "scripts": {
@@ -46,8 +46,8 @@
   "homepage": "https://github.com/gabosgab/ObsidianPrivateAI#readme",
   "dependencies": {
     "@cfworker/json-schema": "^4.1.7",
-    "@earendil-works/pi-agent-core": "^1.10.0",
-    "@earendil-works/pi-ai": "^1.10.0",
+    "@earendil-works/pi-agent-core": "^1.12.0",
+    "@earendil-works/pi-ai": "^1.12.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "re2js": "^2.10.0",
     "typebox": "^1.4.7"
@@ -83,10 +83,10 @@
     "get-uri": "^8.0.2",
     "basic-ftp": "^6.2.6",
     "glob": "^14.0.6",
-    "minimatch": "^11.0.10",
+    "minimatch": "^11.0.25",
     "readdir-glob": "^4.0.0",
     "cross-spawn": "^7.1.2",
-    "tar": "^8.0.5",
+    "tar": "^8.2.3",
     "css-what": "^8.1.0",
     "domutils": "$domutils",
     "parse5": "^8.1.1",

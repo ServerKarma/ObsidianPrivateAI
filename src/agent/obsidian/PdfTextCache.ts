@@ -1,6 +1,6 @@
 import { App, TFile, loadPdfJs } from 'obsidian';
 import { PdfTextProvider } from '../search/VaultSearch';
-import { VaultFileInfo, isPdf } from '../vault/VaultPort';
+import { VaultFileInfo, isPdf, vaultPathOrNull } from '../vault/VaultPort';
 
 interface CacheEntry {
 	mtime: number;
@@ -79,7 +79,7 @@ export class PdfTextCache implements PdfTextProvider {
 	}
 
 	async getText(file: VaultFileInfo): Promise<string | undefined> {
-		if (!isPdf(file)) return undefined;
+		if (!isPdf(file) || vaultPathOrNull(file.path) !== file.path) return undefined;
 		const entry = this.entries[file.path];
 		if (entry && entry.mtime === file.mtime && entry.size === file.size) return entry.text || undefined;
 		let pending = this.inFlight.get(file.path);
@@ -92,7 +92,7 @@ export class PdfTextCache implements PdfTextProvider {
 
 	private async read(info: VaultFileInfo): Promise<string> {
 		const file = this.app.vault.getFileByPath(info.path);
-		if (!(file instanceof TFile)) return '';
+		if (!(file instanceof TFile) || file.path !== info.path) return '';
 		let text = '';
 		if (file.stat.size <= MAX_PDF_BYTES) {
 			try {

@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  cleanTemplates, isTemplatePath, matchTemplates, parseTemplateNote, previewPrompt, slashQuery, templateName,
+  cleanTemplates, isSafeTemplatesFolder, isTemplatePath, matchTemplates, parseTemplateNote, previewPrompt, slashQuery, templateName,
   templatesFolder, writeTemplateBody, type PromptTemplate,
 } from '../src/views/promptTemplates';
 import type { TemplateStore } from '../src/services/PromptTemplateStore';
+import { PromptTemplateStore } from '../src/services/PromptTemplateStore';
 import { PromptTemplatePicker } from '../src/views/PromptTemplatePicker';
+import { TFile } from 'obsidian';
 
 const TEMPLATES = [
   { name: 'summarize', prompt: 'Summarize the active note in five bullet points.' },
@@ -166,10 +168,56 @@ describe('template notes', () => {
     expect(templateName('a/b\\c')).toBe('abc');
     expect(templatesFolder('')).toBe('Prompts');
     expect(templatesFolder(' /AI//Prompts/ ')).toBe('AI/Prompts');
+    expect(templatesFolder('file:/Users/someone/Documents')).toBe('Prompts');
+    expect(isSafeTemplatesFolder('file:/Users/someone/Documents')).toBe(false);
+    expect(isSafeTemplatesFolder('Prompts/subfolder')).toBe(true);
+    expect(isSafeTemplatesFolder('')).toBe(true);
+    expect(isSafeTemplatesFolder({})).toBe(false);
+    expect(templatesFolder('../outside')).toBe('Prompts');
+    expect(templatesFolder('AI/./Prompts')).toBe('Prompts');
+    expect(templatesFolder('C:\\outside')).toBe('Prompts');
     expect(isTemplatePath('Prompts/summarize.md', 'Prompts')).toBe(true);
     expect(isTemplatePath('Prompts/sub/x.md', 'Prompts')).toBe(true);
     expect(isTemplatePath('Prompts/image.png', 'Prompts')).toBe(false);
     expect(isTemplatePath('PromptsOld/x.md', 'Prompts')).toBe(false);
+    expect(isTemplatePath('Prompts/../outside.md', 'Prompts')).toBe(false);
+  });
+
+  it('never resolves, edits or deletes a template path outside its vault folder', async () => {
+    const getFileByPath = vi.fn(() => null);
+    const create = vi.fn(async (path: string) => Object.assign(new TFile(), { path }));
+    const trashFile = vi.fn();
+    const openFile = vi.fn();
+    const app = {
+      vault: { getFileByPath, create, getAbstractFileByPath: (path: string) => (path === 'Prompts' ? {} : null), process: vi.fn() },
+      fileManager: { trashFile },
+      workspace: { getLeaf: () => ({ openFile }) },
+    };
+    const store = new PromptTemplateStore(app as any, () => 'file:/Users/someone/Documents');
+    const outside = { name: 'private', prompt: 'x', path: 'file:/Users/someone/Documents/private.md' };
+    await store.remove(outside);
+    await store.open(outside);
+    expect(getFileByPath).not.toHaveBeenCalled();
+    expect(trashFile).not.toHaveBeenCalled();
+    expect(openFile).not.toHaveBeenCalled();
+    expect(await store.save({ name: '../outside', prompt: 'x' })).toContain('cannot contain');
+    expect(await store.save(outside)).toBeNull();
+    expect(create).toHaveBeenCalledWith('Prompts/private.md', 'x\n');
+    expect(getFileByPath).not.toHaveBeenCalled();
+  });
+
+  it('does not read an enumerated template path that traverses outside its folder', async () => {
+    const cachedRead = vi.fn();
+    const app = {
+      vault: {
+        getMarkdownFiles: () => [Object.assign(new TFile(), { path: 'Prompts/../private.md', basename: 'private' })],
+        cachedRead,
+      },
+    };
+    const store = new PromptTemplateStore(app as any, () => 'Prompts');
+    await store.load();
+    expect(cachedRead).not.toHaveBeenCalled();
+    expect(store.list).toEqual([]);
   });
 });
 

@@ -41,15 +41,29 @@ export function writeTemplateBody(existing: string, prompt: string): string {
 	return frontmatter ? `${frontmatter}\n${body}` : body;
 }
 
+function cleanFolder(setting: string): string {
+	return setting.trim().replace(/\\/g, '/').replace(/\/{2,}/g, '/').replace(/^\/+|\/+$/g, '');
+}
+
+/** Whether a setting can name a folder inside the vault. Empty uses the default. */
+export function isSafeTemplatesFolder(setting: unknown): setting is string {
+	if (typeof setting !== 'string') return false;
+	const clean = cleanFolder(setting);
+	// Obsidian can treat file: paths as files outside the vault.
+	return !/^[a-z][a-z0-9+.-]*:/i.test(clean) &&
+		!clean.split('/').some((part) => part === '.' || part === '..');
+}
+
 /** The templates folder as a clean vault path; empty falls back to the default. */
 export function templatesFolder(setting: string | undefined): string {
-	const clean = (setting ?? '').trim().replace(/\\/g, '/').replace(/\/{2,}/g, '/').replace(/^\/+|\/+$/g, '');
-	return clean || DEFAULT_TEMPLATES_FOLDER;
+	if (!isSafeTemplatesFolder(setting)) return DEFAULT_TEMPLATES_FOLDER;
+	return cleanFolder(setting) || DEFAULT_TEMPLATES_FOLDER;
 }
 
 /** Whether a vault path is a template note: a .md file anywhere under the folder. */
 export function isTemplatePath(path: string, folder: string): boolean {
-	return path.toLowerCase().startsWith(folder.toLowerCase() + '/') && path.toLowerCase().endsWith('.md');
+	return !path.includes('\\') && !path.split('/').some((part) => part === '.' || part === '..') &&
+		path.toLowerCase().startsWith(folder.toLowerCase() + '/') && path.toLowerCase().endsWith('.md');
 }
 
 /**
