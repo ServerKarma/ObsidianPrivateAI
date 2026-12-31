@@ -17,7 +17,7 @@ import { CHAT_RETENTION_CHOICES, ChatSummary, SavedChat, SavedChatMessage, chatT
 import { generateChatTitle } from '../services/chatTitles';
 import { isNearBottom, SCROLL_UP_KEYS } from './scrollFollow';
 import { StreamRenderPacer } from './streamRender';
-import { thinkingSizeLabel } from './thinkingSize';
+import { GenerationSpeedMeter, speedLabel, thinkingSizeLabel } from './thinkingSize';
 import type { AgentMessage } from '@earendil-works/pi-agent-core';
 import { vaultPathOrNull, withMarkdownExtension } from '../agent/vault/VaultPort';
 
@@ -32,6 +32,8 @@ interface ChatMessage {
 	/** Notes the agent read while answering. */
 	usedNotes?: UsedNote[];
 	thinkingBlocks?: string[];
+	/** Estimated speed the model wrote this message at. */
+	tokensPerSecond?: number;
 }
 
 interface UsedNote {
@@ -380,6 +382,11 @@ export class ChatView extends ItemView {
 				inThinking = false;
 			}
 		};
+		const speed = new GenerationSpeedMeter();
+		const measure = (delta: string) => {
+			speed.add(delta, performance.now());
+			assistantMessage.tokensPerSecond = speed.tokensPerSecond();
+		};
 		const notesRead = new Map<string, UsedNote>();
 		// read_note calls in flight, by call id: a note counts as read only once the read worked.
 		const pendingReads = new Map<string, unknown>();
@@ -388,10 +395,12 @@ export class ChatView extends ItemView {
 			try {
 				switch (event.type) {
 					case 'thinking':
+						measure(event.delta);
 						openThinking();
 						push(event.delta);
 						break;
 					case 'tool_start':
+						speed.pause();
 						// Tool activity shows in the collapsible thinking panel, not in the answer.
 						openThinking();
 						push(`\n🔧 ${describeToolCall(event.name, event.args)}\n`);
@@ -406,10 +415,12 @@ export class ChatView extends ItemView {
 						}
 						break;
 					case 'text':
+						measure(event.delta);
 						closeThinking();
 						push(event.delta);
 						break;
 					case 'compaction':
+						speed.pause();
 						openThinking();
 						push(event.phase === 'start'
 							? '\n🗜️ Summarizing older messages to make room in the model\'s context\n'
@@ -933,7 +944,8 @@ export class ChatView extends ItemView {
 		}
 
 		panel.statusEl.textContent = isThinkingActive ? 'Thinking...' : 'Thought process';
-		panel.metaEl.textContent = thinkingSizeLabel(blocks);
+		const size = thinkingSizeLabel(blocks);
+		panel.metaEl.textContent = size && message.tokensPerSecond ? `${size} · ${speedLabel(message.tokensPerSecond)}` : size;
 		this.setThinkingPanelExpanded(panel, state.expanded);
 
 		// Only lines that changed are drawn again: while an answer streams, that is the line being
@@ -1241,7 +1253,8 @@ export class ChatView extends ItemView {
 				content: m.content,
 				timestamp: m.timestamp.toISOString(),
 				...(m.usedNotes ? { usedNotes: m.usedNotes } : {}),
-				...(m.thinkingBlocks ? { thinkingBlocks: m.thinkingBlocks } : {})
+				...(m.thinkingBlocks ? { thinkingBlocks: m.thinkingBlocks } : {}),
+				...(m.tokensPerSecond ? { tokensPerSecond: m.tokensPerSecond } : {})
 			}));
 		if (!messages.some(m => m.role === 'user')) return;
 		const now = new Date();
@@ -1447,7 +1460,8 @@ export class ChatView extends ItemView {
 				content: saved.content,
 				timestamp: new Date(saved.timestamp),
 				...(saved.usedNotes ? { usedNotes: saved.usedNotes } : {}),
-				...(saved.thinkingBlocks ? { thinkingBlocks: saved.thinkingBlocks } : {})
+				...(saved.thinkingBlocks ? { thinkingBlocks: saved.thinkingBlocks } : {}),
+				...(saved.tokensPerSecond ? { tokensPerSecond: saved.tokensPerSecond } : {})
 			});
 		}
 		this.clearInput();
