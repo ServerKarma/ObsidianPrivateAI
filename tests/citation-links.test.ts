@@ -59,4 +59,21 @@ describe('citation links in answers', () => {
 			expect(strip(text)).toEqual({ text, removed: [] });
 		}
 	});
+
+	// Overlapping optional whitespace in the patterns once made these take exponential time and
+	// freeze Obsidian: 26 links took about 4 seconds, and each further link doubled it.
+	it('stays fast on lines that almost match', () => {
+		const links = Array(26).fill('[[Note]]').join(' ');
+		for (const text of [
+			`${links} are all about the house`,
+			`Done. ${links} are all about the house`,
+			`Source: ${links} are all about the house`,
+			`(${links} are all about the house)`,
+			`source${' '.repeat(2000)}x`,
+		]) {
+			const start = performance.now();
+			expect(strip(text)).toEqual({ text, removed: [] });
+			expect(performance.now() - start).toBeLessThan(500);
+		}
+	});
 });

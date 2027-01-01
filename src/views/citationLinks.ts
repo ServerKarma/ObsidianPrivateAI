@@ -4,25 +4,29 @@
  * "(source: [[Boiler]])", a closing "Sources:" list) repeats it. These are taken out of the
  * answer as shown; links the answer talks about ("your [[Boiler]] note says…") stay. The
  * removed links' targets are returned so the Sources row still lists those notes.
+ *
+ * These patterns run on whatever the model writes, so two runs of optional whitespace must never
+ * touch: `\s*,?\s*` can split the same spaces many ways, and repeated per link that takes
+ * exponential time and freezes the app. Write `\s*(?:,\s*)?` instead.
  */
 
 /** A note link: a [[wikilink]] (not an ![[embed]]) or a Markdown link that isn't a web or mail URL. */
 const LINK = String.raw`(?:(?<!!)\[\[[^\]\n]+\]\]|(?<!!)\[[^\]\n]*\]\((?![a-z][a-z0-9+.-]*:)[^)\n]+\))`;
 /** One or more links, joined by commas, semicolons, "and" or spaces. */
-const LINKS = String.raw`${LINK}(?:\s*(?:,|;|&|\band\b)?\s*${LINK})*`;
+const LINKS = String.raw`${LINK}(?:\s*(?:(?:,|;|&|\band\b)\s*)?${LINK})*`;
 /** What a model writes before a citation. */
-const LABEL = String.raw`(?:sources?|references?|citations?|cited|see(?: also)?|from|based on|via|note|notes)\s*:?\s*`;
+const LABEL = String.raw`(?:sources?|references?|citations?|cited|see(?: also)?|from|based on|via|note|notes)\s*(?::\s*)?`;
 /** "Sources:" as a heading or a line of its own, before a list of links. */
-const LABEL_LINE = /^\s*(?:#{1,6}\s*)?(?:\*\*|__)?(?:sources?|references?|citations?)(?:\*\*|__)?\s*:?\s*(?:\*\*|__)?\s*$/i;
+const LABEL_LINE = /^\s*(?:#{1,6}\s*)?(?:\*\*|__)?(?:sources?|references?|citations?)(?:\*\*|__)?\s*(?::\s*)?(?:(?:\*\*|__)\s*)?$/i;
 
 /** "(source: [[X]])" or "[[[X]]]" anywhere in a line. */
 const BRACKETED = new RegExp(String.raw`\s*[([](?:${LABEL})?${LINKS}[)\]]`, 'gi');
 /** A citation after the end of a sentence, at the end of the line: "…rest. [[X]]", "…rest. Source: [[X]]." */
-const AFTER_SENTENCE = new RegExp(String.raw`([.!?…]["'”’*_)]*)\s+(?:\*|_)*(?:${LABEL})?(?:\*|_)*${LINKS}(?:\*|_)*\s*[.]?\s*$`, 'i');
+const AFTER_SENTENCE = new RegExp(String.raw`([.!?…]["'”’*_)]*)\s+(?:\*|_)*(?:${LABEL})?(?:\*|_)*${LINKS}(?:\*|_)*\s*(?:[.]\s*)?$`, 'i');
 /** A line that is only a labelled citation: "Source: [[X]]", "- Sources: [[X]], [[Y]]". */
-const LABELLED_LINE = new RegExp(String.raw`^\s*(?:[-*+]\s+)?(?:\*\*|__|\*|_)?${LABEL}(?:\*\*|__|\*|_)?\s*${LINKS}\s*[.]?\s*$`, 'i');
+const LABELLED_LINE = new RegExp(String.raw`^\s*(?:[-*+]\s+)?(?:\*\*|__|\*|_)?${LABEL}(?:(?:\*\*|__|\*|_)\s*)?${LINKS}\s*(?:[.]\s*)?$`, 'i');
 /** A line that is only links, in an optional list bullet: "[[X]]", "- [[X]]", "[[X]], [[Y]]". */
-const LINKS_LINE = new RegExp(String.raw`^\s*(?:[-*+]\s+|\d+[.)]\s+)?${LINKS}\s*[.]?\s*$`, 'i');
+const LINKS_LINE = new RegExp(String.raw`^\s*(?:[-*+]\s+|\d+[.)]\s+)?${LINKS}\s*(?:[.]\s*)?$`, 'i');
 const LINK_GLOBAL = new RegExp(LINK, 'g');
 
 export interface StrippedAnswer {
