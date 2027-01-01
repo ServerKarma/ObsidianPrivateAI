@@ -5,7 +5,9 @@ import type { Api, AuthContext, ClientIdentity, Model } from '@earendil-works/pi
 // lazy loader's dynamic import() leaves Pi's Models class uninitialized in that bundle.
 import { stream as openAICompletionsStream, streamSimple as openAICompletionsStreamSimple } from '@earendil-works/pi-ai/api/openai-completions';
 import { buildSystemPrompt } from './systemPrompt';
-import { SummaryRequestMessage, cleanSummary, compactionSplit, historyChars, isCompacted, messageChars, summaryMessages, summaryRequest } from './compaction';
+import { SummaryRequestMessage, cleanSummary, compactionSplit, historyChars, isCompacted, summaryMessages, summaryRequest } from './compaction';
+import { CHARS_PER_TOKEN, HISTORY_SHARE, MIN_HISTORY_CHARS, pruneToBudget } from './contextBudget';
+import { RESEARCH_TOOL_NAME, ResearchEvent, canResearch, createResearchTool } from './researchAgents';
 import { contextLimitFromError, endedInOverflow } from './contextOverflow';
 
 export interface PiChatSettings {
@@ -33,12 +35,6 @@ export interface ResolvedModel {
  */
 export const FALLBACK_CONTEXT_WINDOW = 8192;
 
-/** Share of the context window history may fill; the rest is left for the model's reply. */
-export const HISTORY_SHARE = 0.75;
-/** Rough characters per token, used where the server hasn't reported a token count. */
-export const CHARS_PER_TOKEN = 3;
-/** Room always left for the conversation, even when the instructions and tools fill most of a small context. */
-const MIN_HISTORY_CHARS = 4000;
 /** Times one question is made smaller and sent again after the server says it is too long. */
 const MAX_OVERFLOW_RETRIES = 3;
 /** A retry sends at most this share of the conversation the server just refused. */
@@ -56,17 +52,13 @@ const REPEAT_ROUNDS_STOP = 6;
 /** Tools that change the vault: after one, repeating an earlier read is expected, not a loop. */
 const WRITE_TOOLS = new Set(['create_note', 'edit_note', 'move_note', 'delete_note']);
 
-/** Tool results kept whole when a long run no longer fits the context; older ones are shortened. */
-const KEEP_RECENT_TOOL_RESULTS = 4;
-/** How much of a shortened tool result is kept. */
-const SHORTENED_RESULT_CHARS = 600;
-export const SHORTENED_RESULT_NOTE = '[Older tool result shortened to fit the model\'s context. Run the tool again if you need it in full.]';
-
 export type ChatAgentEvent =
 	| { type: 'text'; delta: string }
 	| { type: 'thinking'; delta: string }
 	| { type: 'tool_start'; id: string; name: string; args: unknown }
 	| { type: 'tool_end'; id: string; name: string; isError: boolean; resultText: string }
+	/** What a research agent sent out by the chat agent is doing. */
+	| ResearchEvent
 	/** Older messages are being summarized to make room (start), and how that went. */
 	| { type: 'compaction'; phase: 'start' | 'done' | 'failed' }
 	/** How full the model's context is, sent before each model call and after each reply. */
@@ -192,74 +184,6 @@ function withoutSystemMessages(messages: readonly AgentMessage[]): AgentMessage[
 }
 
 /**
- * Drops the oldest whole exchanges (cut only at user messages, so tool calls
- * stay paired with their results) until the history fits the context budget.
- * Leading system messages (the prompt and tool list) are always kept.
- */
-export function pruneToBudget(messages: AgentMessage[], maxChars: number): AgentMessage[] {
-	let lead = 0;
-	while (lead < messages.length && messages[lead].role === 'system') lead++;
-	if (lead > 0) {
-		const rest = messages.slice(lead);
-		const pruned = pruneToBudget(rest, maxChars);
-		return pruned === rest ? messages : [...messages.slice(0, lead), ...pruned];
-	}
-	let total = messages.reduce((n, m) => n + messageChars(m), 0);
-	let start = 0;
-	while (total > maxChars) {
-		let next = -1;
-		for (let i = start + 1; i < messages.length; i++) {
-			if (messages[i].role === 'user') {
-				next = i;
-				break;
-			}
-		}
-		if (next < 0) break; // Only the current exchange is left; shorten its tool results below.
-		for (let i = start; i < next; i++) total -= messageChars(messages[i]);
-		start = next;
-	}
-	const kept = start === 0 ? messages : messages.slice(start);
-	return total > maxChars ? shortenToolResults(kept, total, maxChars) : kept;
-}
-
-function shortenText(content: ToolResultContent, keepChars: number): ToolResultContent {
-	const text = content.map((c) => (c.type === 'text' ? c.text : '')).join('\n');
-	const head = keepChars > 0 && text.length > keepChars ? `${text.slice(0, keepChars)}…\n` : keepChars > 0 ? `${text}\n` : '';
-	return [{ type: 'text', text: `${head}${SHORTENED_RESULT_NOTE}` }];
-}
-
-type ToolResultContent = Array<{ type: 'text'; text: string } | { type: string; text?: string }>;
-
-/**
- * A long research run (one question, many tool calls) can outgrow the context on its own.
- * Then the oldest tool results are shortened, oldest first, until it fits: first to their
- * opening lines, then to a note. The newest few stay whole, and every tool call keeps its
- * result, so the model still sees what it did and can run a call again. The model's own
- * words (its notes on what it found) are never cut.
- */
-function shortenToolResults(messages: AgentMessage[], total: number, maxChars: number): AgentMessage[] {
-	const resultIdx: number[] = [];
-	messages.forEach((m, i) => {
-		if (m.role === 'toolResult') resultIdx.push(i);
-	});
-	const older = resultIdx.slice(0, Math.max(0, resultIdx.length - KEEP_RECENT_TOOL_RESULTS));
-	const out = [...messages];
-	for (const keepChars of [SHORTENED_RESULT_CHARS, 0]) {
-		for (const i of older) {
-			if (total <= maxChars) return out;
-			const m = out[i] as AgentMessage & { content: ToolResultContent };
-			const before = messageChars(m);
-			const shortened = { ...m, content: shortenText(m.content, keepChars) } as AgentMessage;
-			const after = messageChars(shortened);
-			if (after >= before) continue;
-			out[i] = shortened;
-			total -= before - after;
-		}
-	}
-	return out;
-}
-
-/**
  * Records the round's tool calls and says whether every one of them repeats a call
  * already made for this question. A vault change clears the record, since reading
  * a note again after changing it is expected.
@@ -350,19 +274,13 @@ export class PiChatAgent {
 			throw new ChatAgentError('No model is loaded. Load a chat model in your local AI server, or pick one in the Private Local AI settings.');
 		}
 		const useTools = options.useTools !== false;
-		const tools = useTools ? await this.deps.loadTools() : [];
+		const vaultTools = useTools ? await this.deps.loadTools() : [];
 		const contextKey = `${settings.apiEndpoint}|${modelId}`;
 		// Undefined when the server doesn't report it and hasn't refused a request yet. Then the chat is not limited.
 		let contextWindow = resolved?.contextWindow ?? (this.learnedContext?.key === contextKey ? this.learnedContext.window : undefined);
 		const model = (this.deps.buildModel ?? buildLocalModel)(settings, modelId, contextWindow ?? FALLBACK_CONTEXT_WINDOW);
-		// History gets most of the window, leaving room for the reply, at roughly 3 characters per token.
-		const systemPrompt = buildSystemPrompt(settings.systemPrompt, tools.length > 0, this.deps.now?.());
-		// The instructions and tool list go with every request, so they come out of the room for history.
-		const fixedChars = systemPrompt.length + JSON.stringify(tools.map((t) => ({ n: t.name, d: t.description, p: t.parameters }))).length;
-		const budgetFor = (window: number) => Math.max(MIN_HISTORY_CHARS, Math.floor(window * HISTORY_SHARE) * CHARS_PER_TOKEN - fixedChars);
-		let budgetChars = contextWindow === undefined ? Infinity : budgetFor(contextWindow);
-		const content = options.context ? `${options.context}\n\nUser question: ${userText}` : userText;
-
+		const apiKey = settings.apiKey || 'not-needed';
+		const streamFn = this.deps.streamFn ?? localStreamFn(model, apiKey);
 		// A failing UI callback must not abort the agent run.
 		const emit = (e: ChatAgentEvent) => {
 			try {
@@ -371,6 +289,19 @@ export class PiChatAgent {
 				// ignored
 			}
 		};
+		// Research agents search the vault in conversations of their own, on the same model and
+		// server; only their reports come back into this one.
+		const tools = canResearch(vaultTools)
+			? [...vaultTools, createResearchTool({ vaultTools, model, streamFn, apiKey, identity: LOCAL_CLIENT_IDENTITY, contextWindow: () => contextWindow, emit })]
+			: vaultTools;
+		// History gets most of the window, leaving room for the reply, at roughly 3 characters per token.
+		const systemPrompt = buildSystemPrompt(settings.systemPrompt, tools.length > 0, this.deps.now?.(), tools.some((t) => t.name === RESEARCH_TOOL_NAME));
+		// The instructions and tool list go with every request, so they come out of the room for history.
+		const fixedChars = systemPrompt.length + JSON.stringify(tools.map((t) => ({ n: t.name, d: t.description, p: t.parameters }))).length;
+		const budgetFor = (window: number) => Math.max(MIN_HISTORY_CHARS, Math.floor(window * HISTORY_SHARE) * CHARS_PER_TOKEN - fixedChars);
+		let budgetChars = contextWindow === undefined ? Infinity : budgetFor(contextWindow);
+		const content = options.context ? `${options.context}\n\nUser question: ${userText}` : userText;
+
 		if (contextWindow !== undefined) await this.compactIfNeeded(model, content.length, budgetChars, contextWindow, emit, signal);
 		const status = (usedTokens: number, trimmed: boolean, messages: readonly AgentMessage[]): ContextStatus => ({
 			modelId,
@@ -395,7 +326,6 @@ export class PiChatAgent {
 		// Long runs are only stopped when the model is stuck: round after round of calls it already made.
 		const seenCalls = new Set<string>();
 		let repeatRounds = 0;
-		const apiKey = settings.apiKey || 'not-needed';
 		const agent = new Agent({
 			initialState: {
 				systemPrompt,
@@ -405,7 +335,7 @@ export class PiChatAgent {
 				messages: [...this.history],
 			},
 			getApiKey: () => apiKey,
-			streamFn: this.deps.streamFn ?? localStreamFn(model, apiKey),
+			streamFn,
 			identity: LOCAL_CLIENT_IDENTITY,
 			transformContext: async (messages) => {
 				const pruned = pruneToBudget(messages, budgetChars);
